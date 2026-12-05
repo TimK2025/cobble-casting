@@ -1,0 +1,63 @@
+
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="i-light" viewBox="0 0 24 24"><circle cx="12" cy="12" r="11" fill="currentColor"/><circle cx="12" cy="12" r="3.6" fill="#fff"/><g stroke="#fff" stroke-width="1.8" stroke-linecap="round"><path d="M12 3.8v2.4M12 17.8v2.4M3.8 12h2.4M17.8 12h2.4M6.2 6.2l1.7 1.7M16.1 16.1l1.7 1.7M6.2 17.8l1.7-1.7M16.1 7.9l1.7-1.7"/></g></symbol>
+    <symbol id="i-darkness" viewBox="0 0 24 24"><circle cx="12" cy="12" r="11" fill="currentColor"/><path d="M14.5 5.2a7 7 0 1 0 0 13.6a5.6 5.6 0 1 1 0-13.6z" fill="#fff"/></symbol>
+    <symbol id="i-space" viewBox="0 0 24 24"><circle cx="12" cy="12" r="11" fill="currentColor"/><path d="M12 4.2l1.9 5.9 5.9 1.9-5.9 1.9-1.9 5.9-1.9-5.9-5.9-1.9 5.9-1.9z" fill="#fff"/></symbol>
+    <symbol id="i-time" viewBox="0 0 24 24"><circle cx="12" cy="12" r="11" fill="currentColor"/><path d="M7.5 5.5h9l-4.5 6.5 4.5 6.5h-9l4.5-6.5z" fill="#fff"/></symbol>
+    <symbol id="i-force" viewBox="0 0 24 24"><circle cx="12" cy="12" r="11" fill="currentColor"/><path d="M13.4 3.8L6.6 13.2h4.6l-1.6 7 7.8-10h-4.8z" fill="#fff"/></symbol>
+    <symbol id="i-earth" viewBox="0 0 24 24"><circle cx="12" cy="12" r="11" fill="currentColor"/><path d="M4.2 17.5l5.4-8.3 2.8 3.9 2.6-4.3 4.8 8.7z" fill="#fff"/></symbol>
+    <symbol id="i-air" viewBox="0 0 24 24"><circle cx="12" cy="12" r="11" fill="currentColor"/><g stroke="#fff" stroke-width="1.9" fill="none" stroke-linecap="round"><path d="M5 8.5c2.4-1.6 4.4 1.6 7 0s4.6-1.6 7 0"/><path d="M5 12.5c2.4-1.6 4.4 1.6 7 0s4.6-1.6 7 0"/><path d="M5 16.5c2.4-1.6 4.4 1.6 7 0s4.6-1.6 7 0"/></g></symbol>
+    <symbol id="i-fire" viewBox="0 0 24 24"><circle cx="12" cy="12" r="11" fill="currentColor"/><path d="M12.3 3.6c.7 3.6 5.4 5.6 5.4 10.1a5.7 5.7 0 0 1-11.4 0c0-2.6 1.6-3.8 2.6-5.6.3 1.7 1 2.7 2 2.9-.2-2.9.2-5 1.4-7.4z" fill="#fff"/></symbol>
+    <symbol id="i-water" viewBox="0 0 24 24"><circle cx="12" cy="12" r="11" fill="currentColor"/><path d="M12 3.8c2.8 4.4 5.6 7.4 5.6 10.4a5.6 5.6 0 0 1-11.2 0c0-3 2.8-6 5.6-10.4z" fill="#fff"/></symbol>
+    <symbol id="i-life" viewBox="0 0 24 24"><circle cx="12" cy="12" r="11" fill="currentColor"/><path d="M6.5 17.5C6.6 10 11.2 5.8 18.2 5.6c-.1 7.3-4.3 11.8-11.7 11.9z" fill="#fff"/><path d="M6.8 17.2l6.8-6.8" stroke="currentColor" stroke-width="1.5"/></symbol>
+    <symbol id="i-mind" viewBox="0 0 24 24"><circle cx="12" cy="12" r="11" fill="currentColor"/><path d="M3.8 12c3.4-5.4 13-5.4 16.4 0-3.4 5.4-13 5.4-16.4 0z" fill="#fff"/><circle cx="12" cy="12" r="2.6" fill="currentColor"/></symbol>
+    <symbol id="i-cold" viewBox="0 0 24 24"><circle cx="12" cy="12" r="11" fill="currentColor"/><g stroke="#fff" stroke-width="1.8" stroke-linecap="round"><path d="M12 4.5v15M5.5 8.2l13 7.6M5.5 15.8l13-7.6"/><path d="M10.2 5.6L12 7.2l1.8-1.6M10.2 18.4L12 16.8l1.8 1.6"/></g></symbol>
+    <symbol id="i-fate" viewBox="0 0 24 24"><circle cx="12" cy="12" r="11" fill="currentColor"/><rect x="5.6" y="5.6" width="12.8" height="12.8" rx="2.4" fill="#fff"/><g fill="currentColor"><circle cx="9" cy="9" r="1.4"/><circle cx="15" cy="15" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="15" cy="9" r="1.4"/><circle cx="9" cy="15" r="1.4"/></g></symbol>
+    <symbol id="i-power" viewBox="0 0 24 24"><circle cx="12" cy="12" r="11" fill="currentColor"/><path d="M12 4.6l5.8 7.4-5.8 7.4-5.8-7.4z" fill="#fff"/></symbol>
+  </defs>
+</svg>
+
+<div class="app">
+  <main class="table">
+    <div id="tableFit">
+    <section class="tabletop" id="tabletop" aria-label="The table">
+      <section id="seats" aria-label="Players"></section>
+      <section class="court" aria-label="Puck and Block">
+        <div id="arena"></div>
+      </section>
+      <div class="near"><div class="pile" id="pileDeck"></div>
+        <div id="seatMe"></div><div class="pile" id="pileDisc"></div></div>
+      <svg id="rallyPath" aria-hidden="true"></svg>
+      <div id="ball" class="ix-pong" hidden></div>
+    </section>
+    </div>
+    <section class="handrow"><section id="prompt"><div id="now" class="nowbar" aria-live="polite"></div><div id="decide" aria-live="polite"></div></section><div class="handwrap"><h2 id="handTitle">Hand</h2><div id="hand"></div></div></section>
+  </main>
+  <aside class="chron" aria-label="Game log">
+    <header class="bar">
+      <div class="brand"><div class="wordmark">Cobble <span>Casting</span></div><div class="tagline">A Cobble &amp; Collide™ Game</div></div>
+      <div class="meta"><span>Rally <b id="rallyNo">—</b></span><span>Deck <b id="deckN">0</b></span><span>Discards <b id="discN">0</b></span><span>Seed <b id="seedN">—</b></span><span><b id="rinkN">Club Rink</b></span></div>
+      <div class="spacer"></div>
+      <div class="playback" role="group" aria-label="Pace">
+        <span class="pb-lbl">Pace</span>
+        <div class="seg"><button class="segb" data-act="speed" data-ms="2600">Slow</button><button class="segb" data-act="speed" data-ms="1400">Normal</button><button class="segb" data-act="speed" data-ms="600">Fast</button></div>
+        <button class="btn small" id="pauseBtn" data-act="pause" title="Pause (P)">Pause</button>
+        <button class="btn small" id="nextBtn" data-act="next" title="Next step (N)">Next</button>
+      </div>
+      <nav>
+        <button class="btn" data-act="rules">Rules</button>
+        <button class="btn" data-act="deck">Deck</button>
+        <button class="btn primary" data-act="newgame">New game</button>
+      </nav>
+    </header>
+    <ol id="steps" aria-label="Receiving steps"></ol>
+    <div class="chron-head"><h2>Chronicle</h2><button class="btn small" data-act="copylog">Copy log</button></div>
+    <div id="log"></div>
+  </aside>
+</div>
+<div id="modal" hidden></div>
+<div id="flash" hidden></div>
+<div id="cardpop" hidden role="tooltip"></div>
+<div id="eltip" hidden role="tooltip"></div>

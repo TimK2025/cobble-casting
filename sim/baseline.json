@@ -1,0 +1,74 @@
+[
+ {
+  "setup": "2p basic, no Bank",
+  "games": 40,
+  "errors": 0,
+  "unfinished": 0,
+  "receivesPerRally": 3.37,
+  "ralliesPerGame": 4.25,
+  "winRateBySeat": [
+   0.49,
+   0.51
+  ],
+  "deckRunOuts": 0
+ },
+ {
+  "setup": "3p basic, no Bank",
+  "games": 40,
+  "errors": 0,
+  "unfinished": 0,
+  "receivesPerRally": 3.91,
+  "ralliesPerGame": 4.78,
+  "winRateBySeat": [
+   0.13,
+   0.4,
+   0.47
+  ],
+  "deckRunOuts": 0
+ },
+ {
+  "setup": "4p basic, no Bank",
+  "games": 40,
+  "errors": 0,
+  "unfinished": 0,
+  "receivesPerRally": 3.55,
+  "ralliesPerGame": 5.8,
+  "winRateBySeat": [
+   0.1,
+   0.15,
+   0.32,
+   0.43
+  ],
+  "deckRunOuts": 0
+ },
+ {
+  "setup": "3p basic, capped Bank (3)",
+  "games": 40,
+  "errors": 0,
+  "unfinished": 0,
+  "receivesPerRally": 4.32,
+  "ralliesPerGame": 4.83,
+  "winRateBySeat": [
+   0.41,
+   0.29,
+   0.3
+  ],
+  "deckRunOuts": 0
+ },
+ {
+  "setup": "5p basic, unlimited Bank, hand 7",
+  "games": 40,
+  "errors": 0,
+  "unfinished": 0,
+  "receivesPerRally": 6.45,
+  "ralliesPerGame": 6.63,
+  "winRateBySeat": [
+   0.15,
+   0.25,
+   0.2,
+   0.19,
+   0.21
+  ],
+  "deckRunOuts": 0
+ }
+]
