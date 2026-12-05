@@ -73,9 +73,11 @@ const SMART = {
       const v = req.reason === 'wish'
         ? -game.players[id].hand.length                       // pick the helper least able to build me something weak… just the weakest hand
         : SMART.evAgainst(game, me, id, power, unb, SMART.blockSamples(game, me, id)) + game.players[id].coll.length * 0.4;
-      if (!best || v > best.v) best = { id, v };
+      if (!best || v > best.v + 1e-9) best = { id, v, ties: [id] };
+      else if (Math.abs(v - best.v) <= 1e-9) best.ties.push(id);
     }
-    return best.id;
+    // equal targets: pick one at random (from the game's seed), never the lowest seat by default
+    return best.ties.length > 1 ? best.ties[Math.floor(game.rng() * best.ties.length)] : best.id;
   },
   // a Block is worth what its outcome is worth; if it Destroys the Puck it becomes my Puck, so its own power matters too
   blockScorer(game, me, pong, handSize) {
