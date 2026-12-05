@@ -1,6 +1,12 @@
 // ── Your own persona: Cato's interview (2026-11-17) ──────────────────────────────────────────────
 // Answers → a name, one inert Element (the persona's lean) and one Effect, using hooks the engine already runs.
 // Ranking is the draft formula (kit-mark-formula.md): points ≈ value × how often it applies × condition chance, shown ×2.
+import { registerPersona } from '../engine/personas.js';
+import { DEFS } from '../engine/power.js';
+import { $, EL_GLOSS, EL_LABEL, PERSONA_FX, cardHTML, esc, ic } from './table.js';
+import { openModal } from './modals.js';
+import { CAMP, campLoad, campStore, openCampaign } from './campaign.js';
+import { hollisFace } from './resume.js';
 const CATO_INSTINCTS = [
   { id: 'wall', q: 'Stand firm and stop it cold.' },
   { id: 'strike', q: 'Send it back harder than it came.' },
@@ -28,7 +34,7 @@ function catoPersona(a) {
   return { name: a.name || 'You', el, ...T, ranking: Math.max(1, Math.round(T.pts * 2)), answers: a };
 }
 // make your persona available to the engine and the card renderer
-function campRegisterPersona(p) {
+export function campRegisterPersona(p) {
   registerPersona(p ? { name: p.name, hook: p.hook, pos: p.pos, moment: p.moment, text: p.text, eff: p.eff, el: p.el } : null);
   if (p) { PERSONA_FX.me = p.fx; DEFS['persona-me'] = { id: 'persona-me', name: p.name, base: 0, comp: [p.el], fx: [p.fx], type: 'Persona', release: 'Persona', persona: 'me' }; }
   else { delete PERSONA_FX.me; delete DEFS['persona-me']; }

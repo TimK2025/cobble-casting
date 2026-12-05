@@ -1,9 +1,28 @@
 // ----- the game ------------------------------------------------------------
-class Game {
+import { CARD_DATA, CLASSIC4, EFFECTS, STANDARD_RECIPE, STD_T1_RARITY } from '../cards/index.js';
+import { EL_NAME_E, PERSONAS, PERSONA_IDS, tutorialStages } from './personas.js';
+import {
+  AMBIGUOUS_NAMES, OUTCOME_LABEL, PH, activeEffects, calc, calcPair, cardsOf, collideResult, compOf,
+  describeCreation, effSrc, hasEffect, isBlind, mulberry32, newCreation, powerVsPower, removeFromCreation,
+  replaceCard, selfDestroyed, setMonoTraining, visibleCards
+} from './power.js';
+import {
+  ARENA_SEAT, BANK_KIT, BANK_ON, autoDeckSize, bankCob, bankCobName, bankCode, bankDecode, bankList, bankMarkSaves,
+  bankOwnerName, bankPut, bankRoom, isBankCode, setBankCards
+} from './bank.js';
+
+// drawing rule (2026-11-21): 'receive' = Receiving opens with the no-hand check, then Draw 1; Cobs need 2+ cards
+function drawRuleOpts(r) { return r === 'receive' ? { redrawMods: false, receiveDraw: 'top', minCob: 2 } : { redrawMods: r === 'modified' ? 'hand1' : false }; }
+export class Game {
   constructor(opts) {
     this.opts = Object.assign({ seed: Date.now() % 1e9, deflectBand: 2, deckMode: 'basic60', boostMode: 'per', startHand: 5, redrawMods: 'hand1', bandRule: 'half' }, opts);
     // the game ends as soon as anyone has Collected one more card than there are players (2 players: 3, 3 players: 4, …)
     if (this.opts.collectTarget == null) this.opts.collectTarget = this.opts.players.length + 1;
+    // the drawing rule by name (the table's setup gives it this way): 'receive' · 'modified' · 'none'
+    if (this.opts.drawRule) Object.assign(this.opts, drawRuleOpts(this.opts.drawRule));
+    // rules that change the cards themselves: one-Element Training cards (on unless turned off) and the Bank's card lines
+    setMonoTraining(this.opts.monoT1 ?? true);
+    setBankCards(!!this.opts.bank);
     this.rng = mulberry32(this.opts.seed);
     this.players = this.opts.players.map((p, i) => ({ id: i, name: p.name, ai: !!p.ai, level: p.level || this.opts.aiLevel || 'clever', hand: [], aside: [], coll: [], persona: null, bank: [] }));
     this.deck = []; this.discard = []; this.pulled = [];
@@ -321,7 +340,8 @@ class Game {
     let ans = yield* this.ask(req);
     let cr = this.buildFromAnswer(ans, vpool, opts);
     if (cr === 'hit') return null;
-    if (!cr) { ans = AI.construct(this, req); cr = this.buildFromAnswer(ans, vpool, opts); if (cr === 'hit' || !cr) cr = this.buildFromAnswer({ core: pool[0].uid, str: [], enh: [], boo: [] }, pool, { ...opts, bankCards: undefined }); if (cr === 'hit' || !cr) cr = this.buildFromAnswer({ core: pool[0].uid, str: [], enh: [], boo: pool.slice(1, Math.max(1, this.opts.minCob || 1)).map(c => c.uid) }, pool, { ...opts, bankCards: undefined }); }   // last resort: Boosts are always allowed (e.g. a Blizzard Core)
+    // an answer that builds no legal Cob: the plainest legal Cob instead (the first card as the Core, then with Boosts)
+    if (!cr) { cr = this.buildFromAnswer({ core: pool[0].uid, str: [], enh: [], boo: [] }, pool, { ...opts, bankCards: undefined }); if (cr === 'hit' || !cr) cr = this.buildFromAnswer({ core: pool[0].uid, str: [], enh: [], boo: pool.slice(1, Math.max(1, this.opts.minCob || 1)).map(c => c.uid) }, pool, { ...opts, bankCards: undefined }); }   // last resort: Boosts are always allowed (e.g. a Blizzard Core)
     if (!cr || cr === 'hit') return null;   // no legal Cob could be built from this pool (e.g. an exact-count Pull); the caller falls back
     const fromBank = [];
     for (const c of cardsOf(cr)) { const i = pool.indexOf(c); if (i >= 0) pool.splice(i, 1); else if (bankCards.includes(c)) { for (const b of [this.players[pid].bank, this.arenaBank || []]) { const j = b.findIndex(x => x.core === c); if (j >= 0) b.splice(j, 1); } fromBank.push(c); } }
@@ -1322,6 +1342,133 @@ class Game {
       yield* this.note(`${this.winners.map(id => this.pname(id)).join(' & ')} win${this.winners.length > 1 ? '' : 's'}!`, 'big');
     }
   }
+  // ── the Bank's methods (moved here from engine/bank.js) ──
+  aimName(t) { const P = this.pong, B = P && P.bankCob; return B ? `${P.bankOwner === ARENA_SEAT ? "the Arena" : this.pname(t) + "'s"} Banked ${bankCobName(B)}` : this.pname(t); }
+  bankCount() { return this.players.reduce((a, p) => a + (p.bank || []).length, 0) + (this.arenaBank || []).length; }
+  *bankDeposit(pid, why, purpose) {
+    const p = this.players[pid];
+    if (!p.hand.length || bankRoom(this, pid) <= 0) return false;
+    const [c] = yield* this.chooseCards(pid, p.hand, `${why}: choose a card to Bank`, 1, 'bank');
+    if (!c) return false;
+    const blind = yield* this.choose(pid, `Bank ${c.def.name} face up (its Bank lines work) or face down (blind: hidden, no Power and no Effects until revealed)?`, [{ label: 'Face up', value: false }, { label: 'Face down (blind)', value: true }], 'bankFace');
+    p.hand.splice(p.hand.indexOf(c), 1); bankPut(this, pid, c, blind);
+    this.stats.banked = (this.stats.banked || 0) + 1; if (blind) this.stats.blind = (this.stats.blind || 0) + 1;
+    yield* this.note(`${why}: ${p.name} Banks ${blind ? 'a card face down' : c.def.name}.`, 'cast');
+    return true;
+  }
+  // the Bank round (Tim, 2026-12-02): at the start of the game and after each Rally's Collect, round the table,
+  // every player with cards in hand may Bank one of them
+  *bankRound(start, when) {
+    const n = this.players.length;
+    if (when === 'start') yield* this.arenaFill();
+    for (let k = 0; k < n; k++) {
+      const pid = this.leftOf(start, k), p = this.players[pid];
+      if (!p.hand.length || bankRoom(this, pid) <= 0) continue;
+      const yes = yield* this.choose(pid, `${when === 'start' ? 'Start of the game' : 'End of the Rally'}: Bank a card from your hand? Banked cards stay all game, and can be added to any Cob you Cobble as Modifiers.`, [{ label: 'Bank a card', value: true }, { label: 'No', value: false }], 'bankDeposit:' + when);
+      if (yes) yield* this.bankDeposit(pid, when === 'start' ? 'Start of the game' : 'End of the Rally', 'bank');
+    }
+    if (when === 'end') yield* this.arenaFill();
+  }
+  // The Reserve / Common Bank: the Arena keeps 3 cards Banked, topped up from the deck
+  *arenaFill() {
+    if (!['reserve', 'common'].includes(this.opts.bankArena)) return;
+    this.arenaBank = this.arenaBank || [];
+    const got = [];
+    while (this.arenaBank.length < 3) { const t = this.drawTop(); if (!t) break; t.faceDown = false; this.arenaBank.push(newCreation(t, 'bank', null)); got.push(t.def.name); }
+    if (got.length) yield* this.note(`The Arena Banks ${got.join(', ')}.`, 'info');
+  }
+  // On Rally Start: from the Server round to the left, each player's persona → Kit → Banked triggers
+  *rallyStartBank(server) {
+    for (let k = 0; k < this.players.length; k++) {
+      const pid = this.leftOf(server, k);
+      yield* this.personaHooks(pid, 'rallyStart');
+      yield* this.bankHooks(pid, 'rallyStart');
+    }
+  }
+  // a player's Banked triggers for one moment; several at once: that player picks the order, each fires once
+  *bankHooks(pid, hook) {
+    const p = this.players[pid]; if (!this.opts.bank || !p.bank || !p.bank.length) return;
+    let left = [];
+    for (const cob of p.bank) if (!isBlind(cob)) for (const c of visibleCards(cob)) for (const e of (EFFECTS[c.def.id] || [])) if (e.w === 'KT' && e.on === hook) left.push([cob, c, e]);
+    while (left.length) {
+      let i = 0;
+      if (left.length > 1) i = yield* this.choose(pid, 'Which of your Banked Effects goes next?', left.map(([, c], j) => ({ label: c.def.name, value: j })), 'hookOrder');
+      const [cob, c, e] = left[i]; left = left.filter((_, j) => j !== i);
+      if (p.bank.includes(cob)) yield* this.fireBank(pid, cob, c, e);
+    }
+  }
+  *fireBank(pid, cob, c, e) {
+    const who = this.pname(pid);
+    if (e.k === 'bankDraw') {
+      const got = this.draw(pid, e.n || 1);
+      if (got) yield { type: 'tick', label: 'deal', pid };
+      yield* this.note(`${c.def.name} (${who}'s Bank) · On Rally Start: ${got ? 'Draws 1' : 'nothing left to Draw'}.`, 'info');
+    } else if (e.k === 'bankHoard') {
+      if (bankRoom(this, pid) <= 0) return;
+      const yes = yield* this.choose(pid, `${c.def.name} (Banked): Pull ${e.n} from the deck and Bank 1?`, [{ label: 'Yes', value: true }, { label: 'No', value: false }], 'optional:bankHoard');
+      if (!yes) return;
+      const got = this.pull(e.n || 2, 'deck');
+      if (!got.length) return;
+      const [t] = yield* this.chooseCards(pid, got, `${c.def.name}: choose a card to Bank`, 1, 'strong');
+      this.releasePulled(got); bankPut(this, pid, t);
+      this.toDiscard(got.filter(x => x !== t));
+      yield* this.note(`${c.def.name} (${who}'s Bank) hoards ${t.def.name}.`, 'info');
+    }
+  }
+  // a bank shot: a Receive with no On Receive, no-hand check, draw, Incoming or Immediate — straight to Collide,
+  // with the Banked card in the Block's place. Only its Bank-marked lines work.
+  *bankShot() {
+    const P = this.pong, ownerSeat = P.bankOwner, arena = ownerSeat === ARENA_SEAT, B = P.bankCob, shooter = P.from;
+    const list = bankList(this, ownerSeat), ownerName = bankOwnerName(this, ownerSeat);
+    P.bankCob = null; P.bankOwner = null;
+    this.receives++; this.stats.receives++; this.stats.bankShots = (this.stats.bankShots || 0) + 1;
+    if (arena) this.stats.arenaShots = (this.stats.arenaShots || 0) + 1;
+    this.step = 6;
+    yield* this.note(`Bank shot! The Puck hits ${arena ? "the Arena's" : ownerName + "'s"} Banked ${isBlind(B) ? 'face-down card' : bankCobName(B)}.`, 'info');
+    let revealKill = false;
+    if (isBlind(B)) {   // revealed when hit, before the Collide: its Power and Bank lines count from here
+      delete B.core.bankBlind; this.stats.revealed = (this.stats.revealed || 0) + 1;
+      yield* this.note(`It's revealed: ${B.core.def.name}.`, 'info');
+      for (const e of (EFFECTS[B.core.def.id] || [])) if (e.w === 'KR' && e.k === 'revealDestroy') { revealKill = true; yield* this.note(`${B.core.def.name} · When Revealed: Destroys the Puck!`, 'big'); }
+    }
+    const r = revealKill ? { pd: true, bd: false, notes: [] } : collideResult(this, P.cr, B);
+    for (const n of r.notes) yield* this.note(n.replace(/the Block/g, 'the Banked card'), 'info');
+    let pd = r.pd, bd = r.bd;
+    if (!pd && !bd) {
+      const { p: pc, b: bc } = calcPair(this, P.cr, B, PH.PVP);
+      yield* this.note(`Power vs. Power: Puck ${pc.power} vs Banked card ${bc.power} Total Power.`, 'pvp');
+      if (bc.power > pc.power) pd = true;
+      else if (bc.power * 2 < pc.power) bd = true;
+    }
+    if (bd) {
+      list.splice(list.indexOf(B), 1); this.discardCreation(B);
+      this.stats.bankSpent = (this.stats.bankSpent || 0) + 1;
+      yield* this.note(`${arena ? "The Arena's" : ownerName + "'s"} Banked ${bankCobName(B)} is Destroyed — Spent to the discard.`, 'bad');
+    }
+    this.step = 0;
+    // the Arena has no seat: a stopped Puck goes back to the shooter, who Serves again; a Deflect is measured from the shooter
+    const ref = arena ? shooter : ownerSeat;
+    if (pd) {
+      this.stats.outcomes.bankStop = (this.stats.outcomes.bankStop || 0) + 1;
+      yield* this.note(`The Bank stops the Puck — ${this.pname(ref)} draws and Serves.`, 'big');
+      this.discardCreation(P.cr); this.pong = null;
+      yield* this.tick('outcome');
+      yield* this.serve(ref, true);
+      return {};
+    }
+    this.stats.outcomes.bankDeflect = (this.stats.outcomes.bankDeflect || 0) + 1;
+    yield* this.pongMoved();
+    let t = this.deflectTarget(ref);   // as if the Bank's owner were the Receiver: never back to the owner
+    const sp = this.personaOf(shooter);
+    if (sp && sp.bankKind === 'carom') {   // Carrick: you choose where it goes
+      const ex = arena ? [shooter] : [ownerSeat, shooter];
+      if (this.players.length > ex.length) { t = yield* this.chooseTarget(shooter, 'carom', ex); yield* this.note(`${sp.name} (${this.pname(shooter)}) plays the carom.`, 'info'); }
+    }
+    P.from = ref; P.to = t;
+    yield* this.note(`The Puck is Deflected off the Bank to ${this.pname(t)}.`, 'serve', { t: 'deflect', from: arena ? shooter : ownerSeat, to: t });
+    yield* this.tick('outcome');
+    return {};
+  }
 }
 
 const EXTRA_PACK_RECIPE = [
@@ -1334,9 +1481,9 @@ const BASIC60_RECIPE = [
   ['Item', 'Common', 4], ['Item', 'Uncommon', 3], ['Item', 'Rare', 1],
   ['Legendary', 'Legendary', 1],
 ];
-const SLOT_NAME = { core: 'Core', str: 'Strengthen', enh: 'Enhance', boo: 'Boost' };
+export const SLOT_NAME = { core: 'Core', str: 'Strengthen', enh: 'Enhance', boo: 'Boost' };
 
-function activeImmediates(block) {
+export function activeImmediates(block) {
   const out = [];
   const br = visibleCards(block).some(c => c.def.id === 'Battle Rage');
   if (br) return out; // all effects become Puck-only

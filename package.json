@@ -1,0 +1,10 @@
+{
+  "name": "cobble-casting",
+  "private": true,
+  "type": "module",
+  "description": "Cobble Casting: the rules engine, computer players and playtest table",
+  "scripts": {
+    "build": "node build/build.mjs",
+    "check": "node build/check-modules.mjs && node sim/run.mjs 40 --check"
+  }
+}

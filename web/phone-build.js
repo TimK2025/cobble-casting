@@ -2,6 +2,13 @@
 // On a phone, Cobbling opens a full-screen sheet: the incoming Puck at the top, your Cob in the middle with a live forecast,
 // your hand as readable rows below. Tap a hand card to see where it can go (Core / Strengthen / Enhance / Boost, each with
 // what it would do); tap a card in the Cob to move it or take it back. No tooltips or card pop-ups while the sheet is open.
+import { OUTCOME_LABEL, PH, calc, calcPair } from '../engine/power.js';
+import { SLOT_NAME } from '../engine/game.js';
+import {
+  FX_LABEL, UI, buildSel, constructInfo, esc, fxKind, fxText, helpOn, ic, placeCard, poolFor
+} from './table.js';
+import { CLOCK } from './modals.js';
+import { tutIconAll } from './icons-and-words.js';
 function bsOn() {
   const g = UI.game, req = UI.pending, body = document.body;
   return !!(g && !g.over && req && req.type === 'construct' && UI.handoffFor == null && !g.players[req.player].ai
@@ -13,7 +20,7 @@ function bsFxRole(t) {
   if (/^(block|play-block)/.test(t) || t === 'immediate') return 'block';
   return null;
 }
-function bsCard(c, o = {}) {
+export function bsCard(c, o = {}) {
   const d = c.def;
   const own = (d.comp || []).map(e => ic(e, 'bs-i')).join('');
   const fx = o.noFx ? '' : (d.fx || []).map(([t, x]) => {
@@ -38,7 +45,7 @@ function bsOutcome(r, lead = '') {
   const out = r.outcome && helpOn('forecast') ? `<span class="bs-o o-${r.outcome}">${esc(OUTCOME_LABEL[r.outcome] || r.outcome)}</span>` : '';
   return pow + out + unb;
 }
-function renderBuildSheet() {
+export function renderBuildSheet() {
   renderBuildSheetCore();
   tutIconAll('#buildSheet');   // its headings and hints; the cards keep their own icons
 }

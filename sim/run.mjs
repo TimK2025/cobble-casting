@@ -6,22 +6,16 @@
 //   deterministic from the seed, so a change that leaves the rules alone gives exactly the same numbers.
 // Prints the four rules-check numbers for each setup: Receives per Rally, Rallies per game,
 // win rate by seat, and deck run-outs (games that ended because the cards ran out). Errors are counted too.
+// The engine side is ES modules: imported as they are, with no page. A file there that used something it doesn't import
+// would fail here.
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import vm from 'node:vm';
-
+import { Game } from '../engine/game.js';
+import { AI } from '../ai/basic.js';
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
-const order = JSON.parse(readFileSync(join(root, 'build/order.json'), 'utf8'));
-// the engine side: everything that never touches the page
-const ENGINE_SIDE = /^(cards|engine|ai)\//;
-const files = order.filter(p => ENGINE_SIDE.test(p));
-const ctx = vm.createContext({ console, Math, Date, JSON });
-vm.runInContext(files.map(p => readFileSync(join(root, p), 'utf8')).join('\n')
-  + '\n;globalThis.__api = { Game, AI, setMonoTraining, setBankCards };', ctx, { filename: 'engine-side.js' });
-const { Game, AI, setMonoTraining, setBankCards } = ctx.__api;
 
-// the table's default rules (web/drive.js drawRuleOpts('receive'); web/setup.js startGame)
+// the table's default rules (the 'receive' drawing rule; see drawRuleOpts in engine/game.js)
 const BASE = { aiLevel: 'clever', deckMode: 'basic60', boostMode: 'per', redrawMods: false, receiveDraw: 'top', minCob: 2, bandRule: 'half', deckAuto: true, deckExtra: 0 };
 const SETUPS = [
   { name: '2p basic, no Bank', n: 2, opts: {} },
@@ -32,8 +26,6 @@ const SETUPS = [
 ];
 
 function play(setup, seed) {
-  setMonoTraining(true);
-  setBankCards(!!setup.opts.bank);
   const players = Array.from({ length: setup.n }, (_, i) => ({ name: 'P' + (i + 1), ai: true, persona: 'random' }));
   const g = new Game({ ...BASE, startHand: 5, ...setup.opts, players, seed });
   const it = g.run();

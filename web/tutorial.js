@@ -1,5 +1,14 @@
 // ── the tutorial: intro screens ──
-const TUT_INTRO = [
+import { tutorialStage } from '../engine/personas.js';
+import { DEFS, PH, calc, newCreation } from '../engine/power.js';
+import { $, EL_GLOSS, EL_LABEL, UI, cardHTML, esc, ic, stackHTML } from './table.js';
+import { closeModal, openModal } from './modals.js';
+import { openSetup, startGame } from './setup.js';
+import { CAMP, openCampaign } from './campaign.js';
+import { RESUME, hollisFace, resumeSave } from './resume.js';
+import { TUT, TUT_DONE_KEY, holdGame, modesBackBtn, openHome, releaseGame } from './modes-home.js';
+import { tutIconize, tutKnown, tutNewIcons } from './icons-and-words.js';
+export const TUT_INTRO = [
   // Tim (2026-11-28): open on what makes the game different, before teaching anything
   ['Cobble Casting', `<div class="tut-hook"><div class="tut-hook-h">Cast anything your cards can describe.</div>
       <div class="tut-hook-sub">Step into the Rink and whatever you cast becomes real.</div>
@@ -40,7 +49,7 @@ const TUT_INTRO = [
 ];
 // Tim (2026-11-28): a short intro, then a single 1-on-1 Rally (the computer Serves first), then these screens, then a full
 // three-player game. The world's lore comes in small doses from Hollis along the way instead of one screen up front.
-const TUT_BETWEEN = [
+export const TUT_BETWEEN = [
   ['One Rally done', () => tutStage1HTML()],
   ['The Rally', `<div class="tut-rally" aria-hidden="true"><div class="rr-seat rr-sa" style="left:15%;top:84%"><i></i><b>Pell</b><small></small></div><div class="rr-seat rr-sb" style="left:50%;top:22%"><i></i><b>Brin</b><small></small></div><div class="rr-seat rr-sc" style="left:85%;top:84%"><i></i><b>Wren</b><small></small></div><div class="rr-deck"></div><div class="rr rr-card rr-d1"></div><div class="rr rr-card rr-d2"></div><div class="rr rr-card rr-d3"></div><div class="rr rr-card rr-c1"></div><div class="rr rr-card rr-c2"></div><i class="rr rr-p1 ix-pong"></i><i class="rr rr-b ix-block"></i><i class="rr rr-bp ix-pong"></i><div class="rr rr-card rr-k1"></div><div class="rr rr-card rr-k2"></div><div class="rr-burst rr-x1"></div><div class="rr-burst rr-x2"></div><div class="rr-cap"><span class="k0">1 · Serve: draw a card</span><span class="k1">2 · Cobble a Puck — 2+ cards</span><span class="k2">3 · Send it at a Receiver</span><span class="k3">4 · Receiving: draw 1, Cobble a Block</span><span class="k4">5 · Collide!</span><span class="k5">6 · Block wins → it becomes the Puck</span><span class="k6">7 · Sent on — draw 1… no good Block</span><span class="k7">8 · Take the Hit — the Rally ends</span><span class="k8">9 · The others each Collect a card</span><span class="k9">10 · Who Took the Hit Serves next</span></div></div>
     <p>One player <b>Serves</b>: they draw a card, Cobble a <b>Puck</b> and send it at someone. That player is <b>Receiving</b>: they draw 1, then Cobble a <b>Block</b> or Take the Hit.</p><p>When the Cobs Collide, their Total Powers decide what happens — the Puck can be Destroyed, sent on, bounced away, or get through. The Rally keeps going until somebody Takes the Hit.</p>`],
@@ -143,7 +152,7 @@ const TUT_LORE = {
 };
 const tutLore = k => `<p class="tut-lore">${TUT_LORE[k]}</p>`;
 // Hollis's line on Meet the players
-function tutMeetLine() {
+export function tutMeetLine() {
   return TUT.stage === 1
     ? `<p class="tut-body"><b>Coach Hollis:</b> “One Rally, just you and Brin. Brin Serves, so your first job is to Block. I'll stop the table whenever something new happens.”</p>${tutLore('meet1')}`
     : `<p class="tut-body"><b>Coach Hollis:</b> “Now a full game: three players, first to ${UI.game ? UI.game.opts.collectTarget : 4} Collects ends it. You Serve first. No personas today — finish and I'll write your own persona card.”</p>${tutLore('meet2')}`;
@@ -155,7 +164,7 @@ function tutStage1HTML() {
   return `<p><b>That's a Rally.</b> ${what} A Rally always ends that way: someone Takes the Hit, and everyone else Collects one card from their hand.</p>
     ${tutLore('stage1')}<p>Next, a full game with three players. Three quick screens first.</p>`;
 }
-const TUT_SETS = { intro: () => TUT_INTRO, between: () => TUT_BETWEEN };
+export const TUT_SETS = { intro: () => TUT_INTRO, between: () => TUT_BETWEEN };
 function tutIntro(i = 0, set = 'intro') {
   holdGame();
   TUT.pageSet = set;
@@ -195,11 +204,11 @@ function tutSeenFor(g) {
   return set;
 }
 // mark the game as the tutorial (and not a Campaign match) whenever it starts, including on Resume; called from startGame
-function tutBeforeStart(cfg) {
+export function tutBeforeStart(cfg) {
   TUT.active = !!(cfg && cfg.tutorial);   // set before the game starts, so its opening screens know it's the tutorial
   TUT.stage = TUT.active ? (cfg.tutStage || 2) : 0;   // (a tutorial saved before the two stages existed is the full game)
 }
-function tutAfterStart(cfg) {
+export function tutAfterStart(cfg) {
   TUT.active = !!(cfg && cfg.tutorial); TUT.game = TUT.active ? UI.game : null;
   TUT.seen = tutSeenFor(TUT.active ? UI.game : null); if (TUT.active && cfg.tutCarry) cfg.tutCarry.forEach(id => { if (!TUT.seen.has(id)) TUT.seen.add(id); }); TUT.inIntro = false; TUT.shown = TUT.active ? tutKnown() : new Set(); TUT.outcomes = new Set(); TUT.logSeen = 0; TUT.open = false;
   const cp = document.getElementById('coachPanel'); if (cp) cp.hidden = true; if (TUT.resume) { const r0 = TUT.resume; TUT.resume = null; r0(); }
@@ -256,7 +265,7 @@ function tutTips(g, req) {
 }
 // called by the game loop at every pause: when a result is announced for the first time, hold the table there
 // (both Cobs still in place) and explain it; play resumes when you tap Got it
-function tutPause(req) {
+export function tutPause(req) {
   const g = UI.game;
   if (!TUT.active || g !== TUT.game || (typeof RESUME !== 'undefined' && RESUME.replaying)) return null;
   if (!(req.label === 'note' && req.kind === 'outcome')) return null;
@@ -292,7 +301,7 @@ function coachPanel(title, html) {
   try { tutIconize(el.querySelector('.tut'), undefined, true); } catch (e) {}
   const ar = document.getElementById('arena'); if (ar && ar.scrollIntoView) ar.scrollIntoView({ block: 'start', behavior: 'smooth' });
 }
-function tutCheck() {
+export function tutCheck() {
   const g = UI.game;
   if (!TUT.active || g !== TUT.game || TUT.open || (typeof RESUME !== 'undefined' && RESUME.replaying)) return;
   for (; TUT.logSeen < g.log.length; TUT.logSeen++) { const a = g.log[TUT.logSeen].anim; if (a && a.t === 'outcome' && TUT_OUTCOME[a.o]) TUT.outcomes.add(a.o); }
@@ -310,7 +319,7 @@ function tutShow(title, html) {
 }
 
 // the end of the practice game (called from overHTML)
-function tutOverHTML(base) {
+export function tutOverHTML(base) {
   if (!TUT.active || UI.game !== TUT.game) return base;
   const g = UI.game;
   if (TUT.stage === 1) {   // one Rally done: on to the screens between the games

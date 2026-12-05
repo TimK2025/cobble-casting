@@ -6,7 +6,8 @@
 // at other players' Banked cards (bank shots). The Bank lasts all game. (Each Banked card is kept internally as a
 // one-card creation in the 'bank' role, so power and Effects work as for any card.)
 // [card: [fx lines], [Effects]] — every line and Effect here exists only in Bank games (setBankCards)
-const BANK_CARDS = {
+import { oHas } from './effects.js';
+export const BANK_CARDS = {
   'Healing': [[['bank-triggered', '{{lead-rallystart}} On Rally Start, {{draw}} Draw 1.']], [{ w: 'KT', k: 'bankDraw', on: 'rallyStart', n: 1 }]],
   'Amulet of Protection': [[['bank', 'Your {{block}} Blocks: {{plus}}{{power}}{{power}}']], [{ w: 'K', k: 'bankBuff', role: 'block', n: 2 }]],
   'Belt of Giant Strength': [[['bank', 'Your {{pong}} Pucks: {{plus}}{{power}}{{power}}']], [{ w: 'K', k: 'bankBuff', role: 'pong', n: 2 }]],

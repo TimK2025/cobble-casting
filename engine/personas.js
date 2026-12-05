@@ -1,7 +1,8 @@
 // ----- persona cards (stage 1) ---------------------------------------------
 // A persona sits face up in front of its player for the whole game. Its hooks fire only at that player's choice moments.
 // Tutorial deck stages, simplest first: 1 the practice cards (practice.js) · 2 power Effects · 3 Collide Effects · 4 abilities
-function tutorialStage(d) {
+import { CARD_DATA } from '../cards/index.js';
+export function tutorialStage(d) {
   if (d.tutorial) return 1;
   if (!d.fx || !d.fx.length) return 0;   // the Training deck's plain cards (4 icons each) aren't in the tutorial
   const kinds = d.fx.map(f => f[0]), text = d.fx.map(f => f[1]).join(' ');
@@ -10,7 +11,7 @@ function tutorialStage(d) {
   if (kinds.some(k => /collide/.test(k))) return 3;
   return 2;
 }
-function tutorialStages() {
+export function tutorialStages() {
   const t = CARD_DATA.filter(d => d.training || d.tutorial), by = [[], [], [], []];
   for (const d of t) { const k = tutorialStage(d); if (k) by[k - 1].push(d); }
   return by;
@@ -52,10 +53,10 @@ const CHARACTERS = [
   { id: 'rook',      name: 'Rook',      el: 'fate',     kit: 'perModBlock', blurb: 'Stacks the odds, and the Block, in his favor.' },
   { id: 'corvo',     name: 'Corvo',     el: 'time',     kit: 'blockEl',     blurb: 'Always early. His Blocks carry Time for whatever needs it.' },
 ];
-const PERSONAS = {};
+export const PERSONAS = {};
 for (const c of CHARACTERS) PERSONAS[c.id] = Object.assign({ name: c.name, custom: true, el: c.el, blurb: c.blurb, character: true }, personaKit(c.kit, c.el));
-const PERSONA_IDS = Object.keys(PERSONAS);
-const EL_NAME_E = el => el.charAt(0).toUpperCase() + el.slice(1);
+export const PERSONA_IDS = Object.keys(PERSONAS);
+export const EL_NAME_E = el => el.charAt(0).toUpperCase() + el.slice(1);
 // a player's own persona (Campaign): registered under the id 'me'; never dealt at random to anyone else
-function registerPersona(def) { if (def) PERSONAS.me = Object.assign({ custom: true }, def); else delete PERSONAS.me; }
+export function registerPersona(def) { if (def) PERSONAS.me = Object.assign({ custom: true }, def); else delete PERSONAS.me; }
 

@@ -2,7 +2,16 @@
 // A ladder of Rinks (Club → House → Pro). Help drops and the Receiver's clock appears as you climb; win enough
 // matches at a Rink to move up. Progress and Reputations are saved with your Claude login (db, private to you),
 // or in this browser when that isn't available. Reputation never affects play: it records how people play.
-const CAMP_RINKS = [
+import { CARD_DATA } from '../cards/index.js';
+import { PERSONAS, PERSONA_IDS } from '../engine/personas.js';
+import { DEFS, PH, calc } from '../engine/power.js';
+import { $, EL_LABEL, UI, cardHTML, esc, render } from './table.js';
+import { closeModal, openModal } from './modals.js';
+import { startGame } from './setup.js';
+import { campRegisterPersona } from './my-persona.js';
+import { resumeCampaignEntry } from './resume.js';
+import { holdGame, homeCampaignBack, tutDone } from './modes-home.js';
+export const CAMP_RINKS = [
   { id: 'saltmarket', name: 'Saltmarket Club', tier: 'Club', rink: 'club', clock: 0, deck: 'training', ai: 'easy', need: 2,
     blurb: "Coach Hollis's teaching Rink, behind the fish stalls. Every kind of help, no clock.", lean: 'No lean, on purpose: every Element, mostly plain Effects — learn the basics.',
     opp: [{ id: 'pell', name: 'Pell', persona: 'pell' }, { id: 'brin', name: 'Brin', persona: 'brin' }] },
@@ -47,7 +56,7 @@ function campSeat(r, mine) {
   const regulars = shuffle(r.opp.map(o => o.persona).filter(ok)), bench = shuffle(t.bench.filter(id => ok(id) && !r.opp.some(o => o.persona === id)));
   return [...regulars, ...bench].slice(0, n - 1).map(id => ({ id, name: PERSONAS[id].name, persona: id }));
 }
-const CAMP = { save: null, db: null, uid: null, where: 'none', loading: null, active: null, pending: null, rec: null };
+export const CAMP = { save: null, db: null, uid: null, where: 'none', loading: null, active: null, pending: null, rec: null };
 
 // ── saving ──
 function campBlank() {
@@ -55,7 +64,7 @@ function campBlank() {
   return { v: 1, name: (last && last.name) || 'You', persona: 'random', created: Date.now(), rinks: {}, unlocked: 0, champion: false, rep: {}, opponents: {}, history: [] };
 }
 // load the Campaign save (once); a saved persona of your own is registered each time
-async function campLoad() {
+export async function campLoad() {
   const s = await campLoadSave();
   if (s && s.myPersona) campRegisterPersona(s.myPersona);
   return s;
@@ -124,12 +133,12 @@ async function campRemote() {
   return d ? JSON.parse(JSON.stringify(d)) : d;   // frozen snapshot → editable copy
 }
 // pick up what other devices saved (when the Campaign opens, and before each match)
-async function campRefresh() {
+export async function campRefresh() {
   if (!CAMP.save || !CAMP.db || !CAMP.uid) return CAMP.save;
   try { campMerge(CAMP.save, await campRemote()); if (CAMP.save.myPersona) campRegisterPersona(CAMP.save.myPersona); } catch (e) { console.warn('Campaign: refresh failed', e); }
   return CAMP.save;
 }
-function campStore() {
+export function campStore() {
   const s = CAMP.save; if (!s) return;
   s.history = s.history.slice(-30);
   if (CAMP.db && CAMP.uid) {   // one write at a time, merged with the account copy
@@ -154,7 +163,7 @@ function repAdd(a, b) {
   return a;
 }
 // record one game as it is played (called after every render)
-function campObserve() {
+export function campObserve() {
   const g = UI.game, R = CAMP.rec;
   if (!R || !g || R.g !== g) return;
   const P = R.per;
@@ -260,7 +269,7 @@ function repHTML(r, compact) {
 
 // ── screens ──
 // the Campaign screen, with Resume game when one is saved and a way back to the modes
-async function openCampaign(focus) {
+export async function openCampaign(focus) {
   holdGame();
   await openCampaignScreen(focus);
   resumeCampaignEntry();
@@ -320,7 +329,7 @@ function campPlay(rinkId) {
 
 // ── the Campaign's parts of the table (called from startGame, follow and overHTML) ──
 // the game-over panel in a Campaign match: the Rink's tally, and buttons to play here again or go back to the Campaign
-function campOverHTML(base) {
+export function campOverHTML(base) {
   if (!CAMP.active) return base;
   const r = CAMP_RINKS.find(x => x.id === CAMP.active), s = CAMP.save, st = s && s.rinks[r.id], lr = CAMP.lastResult;
   const line = `<div class="camp-result"><b>${esc(r.name)}</b> · ${st ? `${st.won} of ${r.need} wins` : ''}${lr && lr.moved ? ` · <b class="camp-w">${esc(lr.moved)}</b>` : ''}</div>`;

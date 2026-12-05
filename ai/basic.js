@@ -2,8 +2,16 @@
 // Cobble Casting — simple computer opponents (greedy, rules-aware, no lookahead)
 // ---------------------------------------------------------------------------
 // how good a Block's outcome is, for adding Banked cards to a Block
+import { CLASSIC4, EFFECTS } from '../cards/index.js';
+import {
+  PH, calc, calcPair, cardsOf, collideResult, hasEffect, isBlind, newCreation, powerVsPower, rawEffects,
+  selfDestroyed, visibleCards
+} from '../engine/power.js';
+import { ARENA_SEAT, bankCob, bankDecode, hasBankFx, isBankCode } from '../engine/bank.js';
+import { activeImmediates } from '../engine/game.js';
+import { SMART } from './smart.js';
 const OUT_RANK = { pongDestroyed: 4, redirect: 3, deflect: 2, both: 2, blockDestroyed: 0, unblockable: 0 };
-const AI = {
+export const AI = {
   clever(game, pid) { const p = game.players[pid]; return !p || p.level !== 'easy'; },
   answer(game, req) {
     switch (req.type) {

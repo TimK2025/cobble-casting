@@ -1,5 +1,17 @@
 // ----- driving the engine ----------------------------------------------------------
-async function advance(answer) {
+import { AI } from '../ai/basic.js';
+import {
+  $, BEAT, DRAG, RINKS, TABLE, UI, beat, buildSel, esc, humans, placeCard, poolFor, render, renderBuild,
+  renderPlayback, renderPrompt
+} from './table.js';
+import {
+  checkpoint, closeModal, cpDone, cpOn, firstDrawFx, firstWinFx, handReview, openDeck, openModal, openRules,
+  personaIntro
+} from './modals.js';
+import { addSetupRow, openSetup, readSetupAndStart, rollTable, startGame, syncSetup } from './setup.js';
+import { resumeRecordAnswer } from './resume.js';
+import { tutPause } from './tutorial.js';
+export async function advance(answer) {
   const my = UI.token;
   UI.pending = null; UI.sel = new Map(); UI.pick = []; UI.busy = true;
   let res;
@@ -83,11 +95,10 @@ function crash(e) {
   UI.busy = false; render();
 }
 
-function answerCurrent(a) { resumeRecordAnswer(a); if (!UI.pending) return; advance(a); }
+export function answerCurrent(a) { resumeRecordAnswer(a); if (!UI.pending) return; advance(a); }
 // drawing rule (2026-11-21): 'receive' = Receiving opens with the no-hand check, then Draw 1; Cobs need 2+ cards
-function drawRuleOf(c) { return (c && c.drawRule) || (c && c.draw1 === false ? 'none' : c && c.draw1 === true && !c.drawRule ? 'modified' : 'receive'); }
-function drawRuleOpts(r) { return r === 'receive' ? { redrawMods: false, receiveDraw: 'top', minCob: 2 } : { redrawMods: r === 'modified' ? 'hand1' : false }; }
-function minCobShort(g, ans, req) {
+export function drawRuleOf(c) { return (c && c.drawRule) || (c && c.draw1 === false ? 'none' : c && c.draw1 === true && !c.drawRule ? 'modified' : 'receive'); }
+export function minCobShort(g, ans, req) {
   const n = g.opts.minCob || 0; if (n < 2 || req.fromHand === false || req.fixedCore || !ans || ans.takeHit) return false;
   return 1 + ['str', 'enh', 'boo'].reduce((a, k) => a + (ans[k] || []).length, 0) < Math.min(n, (req.pool || g.players[req.player].hand).length);
 }
@@ -105,7 +116,7 @@ function flingChoice(req) {
 
 // ----- events --------------------------------------------------------------------
 // tighten the rows until the whole hand fits the tray: two lines of Effect → one line → name and icons only
-function handRowsFit() {
+export function handRowsFit() {
   const el = $('#hand'); if (!el || !el.classList.contains('hand-rows')) return;
   el.classList.remove('t1', 't2');
   requestAnimationFrame(() => {
@@ -214,7 +225,7 @@ document.addEventListener('keydown', ev => {
   }
 });
 
-function flash(msg) {
+export function flash(msg) {
   const f = $('#flash'); f.textContent = msg; f.hidden = false;
   clearTimeout(flash.t); flash.t = setTimeout(() => f.hidden = true, 2600);
 }

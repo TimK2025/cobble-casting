@@ -4,21 +4,12 @@
 //   extra card comes from the top of the deck instead of being the lowest card revealed.
 // Reports, by seat and by position after the first Server (0 = the first Server, 1 = the next seat, …):
 // win rate, Hits Taken per game, and how often a Server chose that player as the target.
-import { readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
-import vm from 'node:vm';
-
-const root = join(dirname(fileURLToPath(import.meta.url)), '..');
-const order = JSON.parse(readFileSync(join(root, 'build/order.json'), 'utf8')).filter(p => /^(cards|engine|ai)\//.test(p));
-const ctx = vm.createContext({ console, Math, Date, JSON });
-vm.runInContext(order.map(p => readFileSync(join(root, p), 'utf8')).join('\n') + '\n;globalThis.__api = { Game, AI, setMonoTraining, setBankCards };', ctx);
-const { Game, AI, setMonoTraining, setBankCards } = ctx.__api;
+import { Game } from '../engine/game.js';
+import { AI } from '../ai/basic.js';
 
 const n = Number(process.argv[2] || 4), N = Number(process.argv[3] || 200), bank = process.argv.includes('--bank');
 const off = Number((process.argv[process.argv.indexOf('--seed-offset') + 1]) || 0) * (process.argv.includes('--seed-offset') ? 1 : 0);
 const BASE = { aiLevel: 'clever', deckMode: 'basic60', boostMode: 'per', redrawMods: false, receiveDraw: 'top', minCob: 2, bandRule: 'half', deckAuto: true, deckExtra: 0, startHand: 5 };
-setMonoTraining(true); setBankCards(bank);
 const z = () => Array(n).fill(0);
 const S = { games: 0, errors: 0, firstServer: z(), winBySeat: z(), winByPos: z(), hitsBySeat: z(), hitsByPos: z(), servedAtBySeat: z(), servedAtByPos: z(), serves: 0, collByPos: z(), scoreByPos: z(), endCollectorPos: z() };
 for (let k = 0; k < N; k++) {

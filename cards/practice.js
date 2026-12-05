@@ -1,6 +1,7 @@
 // Practice cards (Tim, 2026-11-26): the tutorial deck's first stage, made for it — no Effects, one Element, one to three icons.
 // Eight familiar Elements, three sizes each: 1 icon (that Element), 2 (Element + Raw Power), 3 (Element ×2 + Raw Power).
 // They appear only in the tutorial (deck mode 'tutorial'); every other deck leaves them out.
+import { CARD_DATA, FLAVOR } from './card-data.js';
 (function () {
   const SETS = [
     ['fire', ['Spark', 'Ember', 'Bonfire'], ['A flicker, nothing more.', 'Still warm, and wants to be fed.', 'Big enough to see from the stands.']],

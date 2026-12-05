@@ -1,4 +1,14 @@
 // ----- setup ---------------------------------------------------------------------
+import { CARD_DATA } from '../cards/index.js';
+import { PERSONAS, PERSONA_IDS } from '../engine/personas.js';
+import { Game } from '../engine/game.js';
+import { $, HELP_KEYS, RINKS, UI, esc, measureCards, render } from './table.js';
+import { advance, drawRuleOf, flash } from './drive.js';
+import { clockStop, cpDone, fdClose, openModal } from './modals.js';
+import { CAMP, campLoad, campRefresh } from './campaign.js';
+import { RESUME, resumeRecordStart, resumeRefreshSetup } from './resume.js';
+import { holdGame, homeSetupBack, openHome } from './modes-home.js';
+import { tutAfterStart, tutBeforeStart } from './tutorial.js';
 const DEFAULT_NAMES = ['Tim', 'Player 2', 'Player 3', 'Player 4', 'Player 5', 'Player 6'];
 // a seat: a human keeps their own name and plays a character; a computer seat IS the character (2026-11-26)
 function setupRow(name, ai, persona = 'random') {
@@ -9,19 +19,19 @@ function setupRow(name, ai, persona = 'random') {
     <select class="inp psel" aria-label="Character">${popt.map(([v, l]) => `<option value="${v}" ${v === persona ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>
     <button class="btn ghost small" data-act="delp" aria-label="Remove player">Remove</button></div>`;
 }
-function addSetupRow() {
+export function addSetupRow() {
   const rows = document.querySelectorAll('.prow');
   if (rows.length >= 6) return;
   $('#prows').insertAdjacentHTML('beforeend', setupRow(DEFAULT_NAMES[rows.length], true));
   syncSetup();
 }
-function syncSetup() {
+export function syncSetup() {
   const n = document.querySelectorAll('.prow').length;
   $('#addp').disabled = n >= 6;
   document.querySelectorAll('[data-act=delp]').forEach(b => b.disabled = n <= 2);
 }
 // the Stand-alone setup: the form, Resume game when one is saved, and a way back to the modes
-function openSetup() {
+export function openSetup() {
   holdGame();
   openSetupForm();
   resumeRefreshSetup(); campLoad().then(campRefresh).then(resumeRefreshSetup);
@@ -73,7 +83,7 @@ function openSetupForm() {
     <div class="row"><button class="btn primary" type="button" data-act="start">Deal the cards</button></div></form>`);
   syncSetup();
 }
-function readSetupAndStart() {
+export function readSetupAndStart() {
   const players = [...document.querySelectorAll('.prow')].map((r, i) => { const ai = r.querySelector('.pwho').value === 'a', persona = r.querySelector('.psel').value;
     return { name: ai ? (persona === 'none' ? 'Computer ' + (i + 1) : '') : (r.querySelector('.pname').value.trim() || DEFAULT_NAMES[i]), ai, persona }; });
   { const picked = players.map(p => p.persona).filter(x => PERSONAS[x]); const dup = picked.find((x, i) => picked.indexOf(x) !== i);
@@ -93,7 +103,7 @@ function readSetupAndStart() {
 
 
 // Power vs Power band wording: fixed bands, or bands that scale with the Puck's Total Power (test rule)
-function bandWords() {
+export function bandWords() {
   const r = UI.game && UI.game.opts ? (UI.game.opts.bandRule || '') : ((UI.lastConfig && UI.lastConfig.defl) ?? 'half');
   if (r === 'half') return { redirect: 'Equal', deflect: "Less, but at least half the Puck's Total Power (rounded up)", destroyed: "Less than half the Puck's Total Power" };
   if (r === 'shared') return { redirect: 'Equal', deflect: 'Less, but sharing an Element with the Puck', destroyed: 'Less, sharing no Element with the Puck' };
@@ -101,7 +111,7 @@ function bandWords() {
 }
 // Random table size (Tim, 2026-11-26): 2–5 players, 3 about 45 % of the time, 2 and 4 equal, 5 the rarest.
 const TABLE_ODDS = [[2, 0.225], [3, 0.45], [4, 0.225], [5, 0.10]];
-function rollTable(cfg) {
+export function rollTable(cfg) {
   if (!cfg.randomTable) return cfg;
   const seats = cfg.seats || cfg.players, humans = seats.filter(p => !p.ai);
   let r = Math.random(), n = 3; for (const [k, w] of TABLE_ODDS) { if (r < w) { n = k; break; } r -= w; }
@@ -115,7 +125,7 @@ function rollTable(cfg) {
   return { ...cfg, seats, players };
 }
 // every new game: the table, then the saved-game recording and the tutorial's bookkeeping
-function startGame(cfg) {
+export function startGame(cfg) {
   if (UI.menuHold) { UI.menuHold = null; UI.paused = false; }   // the old game is replaced, not resumed
   clearTimeout(UI.timer);
   tutBeforeStart(cfg);
@@ -128,8 +138,6 @@ function startTableGame(cfg) {
   CAMP.active = CAMP.pending; CAMP.pending = null; CAMP.lastResult = null;
   const keep = UI.lastConfig;
   UI.lastConfig = cfg;
-  setMonoTraining(cfg.monoT1 ?? true);
-  setBankCards(!!cfg.bank);
   if (cfg.rink && RINKS[cfg.rink]) {
     UI.settings.rink = cfg.rink;
     UI.settings.help = { ...RINKS[cfg.rink].help, ...(cfg.help || {}) };
@@ -141,7 +149,7 @@ function startTableGame(cfg) {
   try { const { seed, ...keep } = cfg; localStorage.setItem('cc-last-setup', JSON.stringify(keep)); } catch (e) {}
   UI.token++;
   const seed = cfg.seed ?? Math.floor(Math.random() * 1e9);
-  UI.game = new Game({ players: cfg.players, aiLevel: cfg.aiLevel || 'clever', deckMode: cfg.deckMode, boostMode: cfg.boostMode, seed, revealCollect: UI.settings.revealColl, ...drawRuleOpts(drawRuleOf(cfg)), bandRule: (cfg.defl ?? 'half') === 'old' ? null : (cfg.defl ?? 'half'), ...(cfg.rinkPool ? { rinkPool: cfg.rinkPool } : {}), ...(cfg.firstServer != null ? { firstServer: cfg.firstServer } : {}), ...(cfg.rallyLimit ? { rallyLimit: cfg.rallyLimit } : {}), ...(cfg.bank ? { bank: true, bankCap: cfg.bankMode === 'cap' ? (cfg.bankCap || 3) : null, bankArena: cfg.bankArena || 'none', bankKit: cfg.bankKit ?? true } : {}), deckAuto: true, startHand: cfg.startHand || 5, deckExtra: cfg.deckExtra || 0 });
+  UI.game = new Game({ players: cfg.players, aiLevel: cfg.aiLevel || 'clever', deckMode: cfg.deckMode, boostMode: cfg.boostMode, seed, revealCollect: UI.settings.revealColl, drawRule: drawRuleOf(cfg), monoT1: cfg.monoT1 ?? true, bandRule: (cfg.defl ?? 'half') === 'old' ? null : (cfg.defl ?? 'half'), ...(cfg.rinkPool ? { rinkPool: cfg.rinkPool } : {}), ...(cfg.firstServer != null ? { firstServer: cfg.firstServer } : {}), ...(cfg.rallyLimit ? { rallyLimit: cfg.rallyLimit } : {}), ...(cfg.bank ? { bank: true, bankCap: cfg.bankMode === 'cap' ? (cfg.bankCap || 3) : null, bankArena: cfg.bankArena || 'none', bankKit: cfg.bankKit ?? true } : {}), deckAuto: true, startHand: cfg.startHand || 5, deckExtra: cfg.deckExtra || 0 });
   UI.runner = UI.game.run();
   fdClose(true); cpDone(); UI.handoffFor = null; UI.revealedTo = null;
   $('#seedN').textContent = seed;

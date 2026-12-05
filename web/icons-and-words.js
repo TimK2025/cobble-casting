@@ -2,6 +2,9 @@
 // One glossary, used twice: as a screen in the tutorial intro (and in the Rules), and to put each word's icon
 // in front of it wherever the tutorial uses it — intro screens, Coach Hollis's tips, the play-by-play and the prompts.
 // [icon, term, meaning, pattern for the word in running text (null: glossary only)]
+import { $, EL_GLOSS, EL_LABEL, UI, esc, ic } from './table.js';
+import { TUT } from './modes-home.js';
+import { TUT_BETWEEN, TUT_INTRO, TUT_SETS } from './tutorial.js';
 const TUT_GLOSSARY = [
   ['The Rally', [
     ['pong', 'Puck', 'The Cob sent at a player.', 'Pucks?'],
@@ -50,7 +53,7 @@ const TUT_GLOSSARY = [
     ['thiscreation', 'This Cob', 'The Cob that card is in.', null],
   ]],
 ];
-function tutGlossaryHTML(opts = {}) {
+export function tutGlossaryHTML(opts = {}) {
   const row = ([k, term, def]) => `<div class="tut-el tut-gl">${ic(k)}<b>${esc(term)}</b><span>${esc(def)}</span></div>`;
   const els = ['fire', 'water', 'air', 'earth', 'cold', 'light', 'darkness', 'life', 'mind', 'time', 'space', 'force', 'fate'];
   return `${opts.intro === false ? '' : '<p>Every game word with an icon. From here on, the icon sits beside the word wherever it comes up — in my tips, the play-by-play at the top and the prompts.</p>'}
@@ -77,7 +80,7 @@ const TUT_ICON_SETS = {
 const TUT_NO_STRIP = new Set(['intro:The Elements']);
 const TUT_GL_BY_KEY = (() => { const m = {}; TUT_GLOSSARY.forEach(([, rows]) => rows.forEach(r => { m[r[0]] = r; })); return m; })();
 // which icons you've met so far: the intro screens up to the one you're on (all of them once the game is on), plus every tip shown
-function tutKnown() {
+export function tutKnown() {
   const k = new Set(), add = id => (TUT_ICON_SETS[id] || []).forEach(x => k.add(x));
   const paging = TUT.inIntro, set = TUT.pageSet || 'intro', at = TUT.introAt ?? -1;
   TUT_INTRO.forEach(([t], i) => { if (!paging || set !== 'intro' || i <= at) add('intro:' + t); });
@@ -88,7 +91,7 @@ function tutKnown() {
   return k;
 }
 // the "New icons" strip for a screen or tip: only the ones you haven't been shown yet
-function tutNewIcons(id) {
+export function tutNewIcons(id) {
   if (TUT_NO_STRIP.has(id)) { (TUT_ICON_SETS[id] || []).forEach(k => TUT.shown.add(k)); return ''; }
   const keys = (TUT_ICON_SETS[id] || []).filter(k => !TUT.shown.has(k));
   if (!keys.length) return '';
@@ -120,7 +123,7 @@ function tutIconBefore(node, key) {
 // Tim (2026-11-28): in prose, icons only for words whose icons are printed on cards (B), and each only at its first
 // mention on a screen or tip (A). Captions — the play-by-play bar, prompts and Cobble sheet — keep every icon.
 const TUT_PROSE_SKIP = new Set(['cob', 'collect', 'corecard', 'enhance', 'boost']);
-function tutIconize(root, known = tutKnown(), prose = false) {
+export function tutIconize(root, known = tutKnown(), prose = false) {
   if (!root || !known.size) return;
   const used = new Set(prose ? [...root.querySelectorAll('.tut-w .ic')].map(e => e.dataset.el) : []);
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, { acceptNode: t => (t.parentElement && !t.parentElement.closest(TUT_SKIP) && TUT_WORDS.has.test(t.textContent)) ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT });
@@ -150,7 +153,7 @@ function tutIconize(root, known = tutKnown(), prose = false) {
 function tutGameOn() { return TUT.active && UI.game && UI.game === TUT.game && !UI.game.over; }
 // the tutorial's screens and tips, and anything that opens while the practice game is on
 // (called from openModal) a strip of the icons a tutorial screen or tip brings in
-function tutModalIcons(title, html) {
+export function tutModalIcons(title, html) {
   try {
     let id = null; TUT.inIntro = /^Tutorial · /.test(title);
     if (TUT.inIntro) { const pages = TUT_SETS[TUT.pageSet || 'intro'](); TUT.introAt = pages.findIndex(([t]) => t === title.slice(11)); if (TUT.introAt === 0 && (TUT.pageSet || 'intro') === 'intro') TUT.shown = new Set(); id = 'intro:' + title.slice(11); }
@@ -161,12 +164,12 @@ function tutModalIcons(title, html) {
   return html;
 }
 // (called from openModal) icons beside the words in the tutorial's screens, and in anything that opens while the practice game is on
-function tutIconizeModal() {
+export function tutIconizeModal() {
   const body = $('#modal .sheet-body');
   if (body && (tutGameOn() || body.querySelector('.tut, .tut-done, .mp-coach'))) { try { tutIconize(body, undefined, true); } catch (e) { console.error('Tutorial icons', e); } }
 }
 // (called from renderNow, renderPrompt and renderBuildSheet) the play-by-play, the prompt and the phone's Cobble sheet, while the practice game is on
-function tutIconAll(sel) { if (!tutGameOn()) return; try { const k = tutKnown(); document.querySelectorAll(sel).forEach(el => tutIconize(el, k)); } catch (e) { console.error('Tutorial icons', e); } }
+export function tutIconAll(sel) { if (!tutGameOn()) return; try { const k = tutKnown(); document.querySelectorAll(sel).forEach(el => tutIconize(el, k)); } catch (e) { console.error('Tutorial icons', e); } }
 
 
 

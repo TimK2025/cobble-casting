@@ -3,9 +3,11 @@
 // The game runs as a generator: it yields requests (decisions a player must
 // make) and receives the answers. The UI answers for humans, AI.answer for bots.
 // ---------------------------------------------------------------------------
-const PH = { PLAY: 0, OPPOSED: 1, COLLIDE: 2, PVP: 3 };
+import { CARD_DATA, CLASSIC4, EFFECTS, ELEMENTS, boosted } from '../cards/index.js';
+import { PERSONAS } from './personas.js';
+export const PH = { PLAY: 0, OPPOSED: 1, COLLIDE: 2, PVP: 3 };
 
-function mulberry32(seed) {
+export function mulberry32(seed) {
   let a = seed >>> 0;
   return function () {
     a |= 0; a = (a + 0x6D2B79F5) | 0;
@@ -15,24 +17,24 @@ function mulberry32(seed) {
   };
 }
 
-const AMBIGUOUS_NAMES = (() => { const n = {}; for (const d of CARD_DATA) n[d.name] = (n[d.name] || 0) + 1; return Object.keys(n).filter(k => n[k] > 1); })();
-const DEFS = {};
+export const AMBIGUOUS_NAMES = (() => { const n = {}; for (const d of CARD_DATA) n[d.name] = (n[d.name] || 0) + 1; return Object.keys(n).filter(k => n[k] > 1); })();
+export const DEFS = {};
 for (const d of CARD_DATA) { d.fullComp = d.comp; d.base = d.comp.length; DEFS[d.id] = d; }
 // test switch (Tim, 2026-11-15): Training cards with one Element kind each; icon count, and so printed power, unchanged
-function setMonoTraining(on) { for (const d of CARD_DATA) if (d.training && d.monoComp) { d.comp = on ? d.monoComp : d.fullComp; d.base = d.comp.length; } }
+export function setMonoTraining(on) { for (const d of CARD_DATA) if (d.training && d.monoComp) { d.comp = on ? d.monoComp : d.fullComp; d.base = d.comp.length; } }
 
 // ----- creations ------------------------------------------------------------
-function newCreation(core, role = null, owner = null) {
+export function newCreation(core, role = null, owner = null) {
   return { core, str: [], enh: [], boo: [], role, owner, resolved: new Set(), destroyed: false };
 }
-function cardsOf(cr) { return cr ? [cr.core, ...cr.str, ...cr.enh, ...cr.boo].filter(Boolean) : []; }
-function visibleCards(cr) { return [cr.core, ...cr.enh].filter(c => c && !c.faceDown); }
+export function cardsOf(cr) { return cr ? [cr.core, ...cr.str, ...cr.enh, ...cr.boo].filter(Boolean) : []; }
+export function visibleCards(cr) { return [cr.core, ...cr.enh].filter(c => c && !c.faceDown); }
 function slotOf(cr, card) {
   if (cr.core === card) return 'core';
   for (const s of ['str', 'enh', 'boo']) if (cr[s].includes(card)) return s;
   return null;
 }
-function removeFromCreation(cr, card) {
+export function removeFromCreation(cr, card) {
   if (cr.core === card) { cr.core = null; return 'core'; }
   for (const s of ['str', 'enh', 'boo']) {
     const i = cr[s].indexOf(card);
@@ -41,7 +43,7 @@ function removeFromCreation(cr, card) {
   return null;
 }
 function putInSlot(cr, card, slot) { if (slot === 'core') cr.core = card; else cr[slot].push(card); }
-function replaceCard(cr, oldC, newC) {
+export function replaceCard(cr, oldC, newC) {
   if (cr.core === oldC) { cr.core = newC; return 'core'; }
   for (const s of ['str', 'enh', 'boo']) {
     const i = cr[s].indexOf(oldC);
@@ -51,7 +53,7 @@ function replaceCard(cr, oldC, newC) {
 }
 
 // ----- power calculation ----------------------------------------------------
-function compOf(card, oppV) {
+export function compOf(card, oppV) {
   if (card.faceDown) return [];
   if (card.def.id === 'Clone') {
     const oc = oppV && oppV.cr && oppV.cr.core;
@@ -91,7 +93,7 @@ function isActive(e, role, phase) {
     default: return false;
   }
 }
-function rawEffects(cr, oppV) {
+export function rawEffects(cr, oppV) {
   const vis = visibleCards(cr);
   const br = vis.some(c => effectDefOf(c, oppV).id === 'Battle Rage');
   const out = [];
@@ -101,7 +103,7 @@ function rawEffects(cr, oppV) {
   }
   return out;
 }
-function activeEffects(cr, phase, oppV) {
+export function activeEffects(cr, phase, oppV) {
   let list = rawEffects(cr, oppV).filter(e => isActive(e, cr.role, phase));
   if (phase >= PH.COLLIDE && oppV && list.some(e => e.k === 'mimic')) {
     const borrowed = rawEffects(oppV.cr, null).filter(e => e.w === 'C' && e.k !== 'mimic')
@@ -247,7 +249,7 @@ function calcCob(game, cr, oppV, phase) {
   };
 }
 
-function calc(game, cr, oppV, phase) {
+export function calc(game, cr, oppV, phase) {
   // a blind (face-down) Banked card has no Power and no Effects (Tim, 2026-12-02)
   if (cr && cr.role === 'bank' && isBlind(cr)) {
     cr.core.faceDown = true;
@@ -268,7 +270,7 @@ function calc(game, cr, oppV, phase) {
   }
   return r;
 }
-function calcPair(game, pong, block, phase) {
+export function calcPair(game, pong, block, phase) {
   let p = calc(game, pong, null, phase), b = calc(game, block, null, phase);
   for (let i = 0; i < 3; i++) {
     const p2 = calc(game, pong, b.view, phase), b2 = calc(game, block, p.view, phase);
@@ -277,14 +279,14 @@ function calcPair(game, pong, block, phase) {
   return { p, b };
 }
 
-function selfDestroyed(game, cr) {
+export function selfDestroyed(game, cr) {
   if (!cr.core) return true;
   const r = calc(game, cr, null, PH.PLAY);
   return r.effs.some(e => (e.k === 'selfDestruct' && (!e.if || e.if(r.view, null))) ||
     (e.k === 'destroyedBy' && e.el && r.view.has(e.el)));
 }
 
-function collideResult(game, pong, block) {
+export function collideResult(game, pong, block) {
   const { p, b } = calcPair(game, pong, block, PH.COLLIDE);
   let pd = false, bd = false, pByC = false, bByC = false;   // ByC = Destroyed by the Collider (not by itself)
   const notes = [];
@@ -316,7 +318,7 @@ function collideResult(game, pong, block) {
   return { pd, bd, p, b, notes };
 }
 
-function powerVsPower(game, pong, block, phase) {
+export function powerVsPower(game, pong, block, phase) {
   const r = powerVsPowerRaw(game, pong, block, phase);
   if (r && r.outcome === 'blockDestroyed' && r.b && r.b.parry && !(r.p && r.p.unblockable)) return { ...r, outcome: 'deflect', parried: true };
   return r;
@@ -347,12 +349,12 @@ function powerVsPowerRaw(game, pong, block, phase) {
 }
 
 // the name of the card giving a Cob an Effect (for notes)
-function effSrc(game, cr, k, phase = PH.PVP) { const e = activeEffects(cr, phase, null).find(e => e.k === k); return e && e.src ? e.src.def.name : k; }
-function hasEffect(game, cr, k, phase = PH.PVP, oppV = null) {
+export function effSrc(game, cr, k, phase = PH.PVP) { const e = activeEffects(cr, phase, null).find(e => e.k === k); return e && e.src ? e.src.def.name : k; }
+export function hasEffect(game, cr, k, phase = PH.PVP, oppV = null) {
   return activeEffects(cr, phase, oppV).some(e => e.k === k);
 }
 
-function describeCreation(cr) {
+export function describeCreation(cr) {
   if (!cr || !cr.core) return '—';
   const nm = c => c.faceDown ? '(face-down)' : c.def.name;
   let s = nm(cr.core);
@@ -363,8 +365,18 @@ function describeCreation(cr) {
   return parts.length ? `${s} [${parts.join(' · ')}]` : s;
 }
 
-const OUTCOME_LABEL = {
+export const OUTCOME_LABEL = {
   pongDestroyed: 'Puck is Destroyed', redirect: 'Puck is Redirected', deflect: 'Puck is Deflected',
   blockDestroyed: 'Block is Destroyed', both: 'Both Cobs are Destroyed', unblockable: 'Puck is Unblockable',
 };
-
+// ── the Bank's Power rules (moved here from engine/bank.js) ──
+// a card Banked blind (face down)
+export const isBlind = cob => !!(cob && cob.core && cob.core.bankBlind);
+// Banked "Always" lines reach the owner's own Pucks and Blocks
+function bankBuffs(game, cr) {
+  const out = [];
+  if (!game || !game.opts || !game.opts.bank || !cr || cr.owner == null || !['pong', 'block'].includes(cr.role)) return out;
+  const p = game.players && game.players[cr.owner]; if (!p || !p.bank) return out;
+  for (const cob of p.bank) if (!isBlind(cob)) for (const c of visibleCards(cob)) for (const e of (EFFECTS[c.def.id] || [])) if (e.w === 'K' && e.k === 'bankBuff' && e.role === cr.role) out.push([c, e]);
+  return out;
+}

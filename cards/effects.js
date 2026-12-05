@@ -5,24 +5,24 @@
 //            IM immediate block (step 4) · PL play · OP optional play
 // Conditions receive (s, o): s = this creation's view, o = opposing view or null
 // ---------------------------------------------------------------------------
-const ELEMENTS = ['light','darkness','space','time','force','earth','air','fire','water','life','mind','cold','fate'];
-const CLASSIC4 = ['earth','air','fire','water'];
-const oHas = (...els) => (s, o) => !!o && els.some(e => o.has(e));
+export const ELEMENTS = ['light','darkness','space','time','force','earth','air','fire','water','life','mind','cold','fate'];
+export const CLASSIC4 = ['earth','air','fire','water'];
+export const oHas = (...els) => (s, o) => !!o && els.some(e => o.has(e));
 const oHasAll = (...els) => (s, o) => !!o && els.every(e => o.has(e));
-const sHas = el => (s) => s.has(el);
-const boosted = (s) => s.boosts > 0;
+export const sHas = el => (s) => s.has(el);
+export const boosted = (s) => s.boosts > 0;
 const modified = (s) => s.mods > 0;
 // 2026-11-16 vocabulary: negation and turnings as conditions
-const TURNINGS = { cosmic: ['light', 'darkness'], foundational: ['space', 'time', 'force'], alchemical: ['fire', 'air', 'cold', 'water', 'earth'] };
-const oLacks = (...els) => (s, o) => !o || !els.some(e => o.has(e));            // "except against X"
-const oTurn = t => (s, o) => !!o && TURNINGS[t].some(e => o.has(e));            // "Against Alchemical"
+export const TURNINGS = { cosmic: ['light', 'darkness'], foundational: ['space', 'time', 'force'], alchemical: ['fire', 'air', 'cold', 'water', 'earth'] };
+export const oLacks = (...els) => (s, o) => !o || !els.some(e => o.has(e));            // "except against X"
+export const oTurn = t => (s, o) => !!o && TURNINGS[t].some(e => o.has(e));            // "Against Alchemical"
 const sTurn = t => (s) => TURNINGS[t].some(e => s.has(e));                       // "With Foundational"
 
-const add = (spec, extra = {}) => ({ k: 'add', add: spec, ...extra });
-const BOOSTS = { per: 'BOOST' };           // "<boosts> ⇨ +X"  — interpretation is a setting
-const IF_BOOSTED = { if: boosted };        // "If <boosts> ⇨ +X" — once
+export const add = (spec, extra = {}) => ({ k: 'add', add: spec, ...extra });
+export const BOOSTS = { per: 'BOOST' };           // "<boosts> ⇨ +X"  — interpretation is a setting
+export const IF_BOOSTED = { if: boosted };        // "If <boosts> ⇨ +X" — once
 
-const EFFECTS = {
+export const EFFECTS = {
   'Abyssal Horror': [{ w: 'CC', k: 'destroys', if: oHas('mind', 'life') }],
   'Amulet of Frost': [{ w: 'C', ...add({ cold: 1 }, BOOSTS) }],
   'Amulet of Protection': [{ w: 'B', ...add({ power: 3 }) }],
@@ -171,7 +171,7 @@ const EFFECTS = {
 
 // Rulings the engine had to make where card text or the V34 manual leaves room.
 // Rulings the engine had to make where card text or the V34 manual leaves room.
-const INTERPRETATIONS = [
+export const INTERPRETATIONS = [
   ['Magic-Core Cobs', 'Anti-Magic and Counterspell destroy Magic-Core Cobs: Cobs whose Core carries the Magic Realm mark. Every Basic card is Magic, so in Cobble Casting alone they destroy any Opposing Cob.'],
   ['Boosts', '"Boosts each" applies once per Boost card; "If Boosted" applies once if the Cob has any Boost.'],
   ['Strengthen Elements', '"Strengthened <Element> each" counts Element icons on Strengthen cards only. Raw Power icons are not Elements.'],

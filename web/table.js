@@ -1,12 +1,28 @@
 // ---------------------------------------------------------------------------
 // Cobble Casting — playtest table UI
 // ---------------------------------------------------------------------------
-const $ = s => document.querySelector(s);
-const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+import { ART, CARD_DATA, EFFECTS, ELEMENTS, FLAVOR, ICONS, STD_T1_RARITY } from '../cards/index.js';
+import { PERSONAS, PERSONA_IDS } from '../engine/personas.js';
+import {
+  DEFS, OUTCOME_LABEL, PH, calc, calcPair, cardsOf, describeCreation, newCreation, selfDestroyed
+} from '../engine/power.js';
+import { isBankCode } from '../engine/bank.js';
+import { SLOT_NAME } from '../engine/game.js';
+import { AI } from '../ai/basic.js';
+import { answerCurrent, flash, handRowsFit, minCobShort } from './drive.js';
+import { CLOCK, drawFx, follow, personaFire, personaMini, promoteFx, rolloverFx } from './modals.js';
+import { bankConstructInfo, bankRowHTML, bankTargetBtn, markBankedInHand, renderArenaBank } from './bank.js';
+import { bandWords } from './setup.js';
+import { bsCard, renderBuildSheet } from './phone-build.js';
+import { campOverHTML } from './campaign.js';
+import { tutOverHTML } from './tutorial.js';
+import { tutIconAll } from './icons-and-words.js';
+export const $ = s => document.querySelector(s);
+export const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const sleep = ms => new Promise(r => setTimeout(r, ms));
-const EL_LABEL = { light: 'Light', darkness: 'Darkness', space: 'Space', time: 'Time', force: 'Force', earth: 'Earth', air: 'Air', fire: 'Fire', water: 'Water', life: 'Life', mind: 'Mind', cold: 'Cold', fate: 'Fate', power: 'Raw Power' };
+export const EL_LABEL = { light: 'Light', darkness: 'Darkness', space: 'Space', time: 'Time', force: 'Force', earth: 'Earth', air: 'Air', fire: 'Fire', water: 'Water', life: 'Life', mind: 'Mind', cold: 'Cold', fate: 'Fate', power: 'Raw Power' };
 // Tim's own icon art (assets.css holds one class per icon: .ix-<key>)
-const TOK_LABEL = {
+export const TOK_LABEL = {
   anyelement: ['Any Element', ''], totalpower: ['Total Power', 'Raw Power plus every Element in the Cob'], augment: ['Augment', ''], block: ['Block', 'The Cob sent to stop a Puck'], blockcollide: ['Block · Collide', 'Works when the Block collides'],
   blockcollidetriggered: ['Block · Collide · Trigger', ''], blocktriggered: ['Block · Trigger', ''], boost: ['Boost', 'Face-down Modifier'],
   boostaction: ['Boost', 'Place face-down as a Boost'], boostedenhance: ['Boosted Enhance', ''], boosts: ['Boosts', 'Face-down Modifiers'], card: ['Card', ''],
@@ -28,7 +44,7 @@ const TOK_LABEL = {
   'step-firststrike': ['First Strike Effects', 'Collide, step 1'], 'step-effects': ['Collide Effects', 'Collide, step 2'], 'step-pvp': ['Power vs Power', 'Collide, step 3'], unblockable: ['Unblockable', 'Can\'t be Blocked'], witharrow: ['With', ''], withoutarrow: ['Without', ''],
   bank: ['Bank'], 'ctx-always-bank': ['Bank · Always'], 'ctx-triggered-bank': ['Bank · Triggered'],
 };
-const ic = (el, cls = '') => {
+export const ic = (el, cls = '') => {
   const dim = typeof ICONS !== 'undefined' && ICONS[el];
   const lab = EL_LABEL[el] || (TOK_LABEL[el] || [el])[0];
   if (!dim) return `<span class="ic-txt ${cls}" data-el="${el}">${esc(lab)}</span>`;
@@ -36,14 +52,14 @@ const ic = (el, cls = '') => {
   return `<i class="ic ix-${el} ${cls}${EL_LABEL[el] ? '' : ' ntk'}" style="--ar:${ar}" data-el="${el}" aria-label="${esc(lab)}" role="img"></i>`;
 };
 // short glosses from the rulebook's Element descriptions
-const EL_GLOSS = {
+export const EL_GLOSS = {
   light: 'Creation, purity, clarity', darkness: 'Death, decay, fear, the unknown', space: 'Distance, volume, dimension',
   time: 'Speed, sequence, change', force: 'Electricity, motion, sound, energy', earth: 'Stone, solidity, endurance',
   air: 'Wind, movement, unseen forces', fire: 'Heat, passion, destruction, renewal', water: 'Fluidity, adaptability, erosion',
   life: 'Nature, growth, vitality', mind: 'Thought, perception, belief', cold: 'Stillness, stasis, negation',
   fate: 'Chance, luck, destiny', power: 'Adds Power but no Element',
 };
-const FX_LABEL = {
+export const FX_LABEL = {
   receiving: 'On Receive (persona)', when: 'Triggered (persona/Kit)', 'when-puck': 'Puck · Triggered (persona/Kit)', 'when-block': 'Block · Triggered (persona/Kit)',
   continuous: 'Always', pong: 'Puck · Always', block: 'Block · Always',
   play: 'Play', 'play-pong': 'Puck · Play', 'play-block': 'Block · Play', 'casting-optional': 'Play', 'play-optional': 'Play',
@@ -55,8 +71,8 @@ const FX_LABEL = {
 };
 // Element words take their Element's colour (outside tags only)
 const EL_WORD_RE = /\b(Light|Darkness|Space|Time|Force|Earth|Air|Fire|Water|Life|Mind|Cold|Fate|Magic)\b/g;
-function colorEl(html) { return String(html).split(/(<[^>]+>)/).map(s => s[0] === '<' ? s : s.replace(EL_WORD_RE, w => `<span class="ew ew-${w.toLowerCase()}">${w}</span>`)).join(''); }
-function fxText(t) {
+export function colorEl(html) { return String(html).split(/(<[^>]+>)/).map(s => s[0] === '<' ? s : s.replace(EL_WORD_RE, w => `<span class="ew ew-${w.toLowerCase()}">${w}</span>`)).join(''); }
+export function fxText(t) {
   return esc(t)
     .replace(/\{\{([\w-]+)\}\}/g, (m, k) => {
       if (k === 'spacer') return ' ';
@@ -79,7 +95,7 @@ const FX_ICON = {
   surge: 'surge', equip: 'equip', augment: 'augment',
   bank: 'ctx-always-bank', 'bank-triggered': 'ctx-triggered-bank', 'bank-collide': 'ctx-collide-bank',
 };
-function fxKind(t) {
+export function fxKind(t) {
   const k = FX_ICON[t];
   if (k && ICONS[k]) return `<i class="ic fxi ix-${k}" style="--ar:${(ICONS[k][0] / ICONS[k][1]).toFixed(2)}" data-el="fx:${t}" aria-label="${esc(FX_LABEL[t] || t)}" role="img"></i>`;
   return `<span class="fxk">${esc(FX_LABEL[t] || t)}</span>`;
@@ -119,7 +135,7 @@ function fxPlain(t) {
 const NAME_DEFS = {};
 // persona cards: drawn with the same card face as the deck cards (no Structure, no art yet)
 // each character's persona card (the characters and their locked abilities are in engine.js: CHARACTERS)
-const PERSONA_FX = {};
+export const PERSONA_FX = {};
 for (const id of PERSONA_IDS) { PERSONA_FX[id] = PERSONAS[id].fx; DEFS['persona-' + id] = { id: 'persona-' + id, name: PERSONAS[id].name, base: 0, comp: [PERSONAS[id].el], fx: [PERSONAS[id].fx], type: 'Persona', release: 'Persona', persona: id, flavor: PERSONAS[id].blurb }; }
 for (const d of CARD_DATA) (NAME_DEFS[d.name] = NAME_DEFS[d.name] || []).push(d.id);
 const NAME_RE = new RegExp('(?<![\\w\'-])(' + Object.keys(NAME_DEFS).sort((a, b) => b.length - a.length)
@@ -127,7 +143,7 @@ const NAME_RE = new RegExp('(?<![\\w\'-])(' + Object.keys(NAME_DEFS).sort((a, b)
 function linkNames(escaped, refs) {
   return escaped.replace(NAME_RE, m => `<span class="cn" data-card="${m}"${refs && refs[m] ? ` data-id="${esc(refs[m])}"` : ''} tabindex="0">${m}</span>`);
 }
-function cn(name, id) { return `<span class="cn" data-card="${esc(name)}"${id ? ` data-id="${esc(id)}"` : ''} tabindex="0">${esc(name)}</span>`; }
+export function cn(name, id) { return `<span class="cn" data-card="${esc(name)}"${id ? ` data-id="${esc(id)}"` : ''} tabindex="0">${esc(name)}</span>`; }
 function refsOf(cards) { const r = {}; for (const c of cards) if (c && !c.faceDown) r[c.def.name] = c.def.id; return r; }
 
 function compHTML(comp) {
@@ -136,21 +152,21 @@ function compHTML(comp) {
 }
 
 // ----- state -----------------------------------------------------------------
-const UI = {
+export const UI = {
   game: null, runner: null, pending: null, sel: new Map(), pick: [], viewer: 0,
   handoffFor: null, revealedTo: null, busy: false, token: 0,
   settings: { speed: 1400, revealAI: false, revealColl: false, privacy: true, follow: true, checkpoints: true },
   paused: false, wake: null, timer: null,
 };
 
-function humans() { return UI.game ? UI.game.players.filter(p => !p.ai) : []; }
+export function humans() { return UI.game ? UI.game.players.filter(p => !p.ai) : []; }
 
 function mainEl(d) {
   const n = {};
   for (const x of d.comp) n[x] = (n[x] || 0) + 1;
   return Object.keys(n).sort((a, b) => n[b] - n[a])[0] || 'power';
 }
-function cardBack(o = {}) {
+export function cardBack(o = {}) {
   return `<div class="card back ${o.cls || ''}" aria-label="Face-down card"></div>`;
 }
 // Art fills the whole card (as in component.studio); Image_Offset / Image_Zoom from the card sheet nudge the crop
@@ -166,7 +182,7 @@ const compRows = n => n > 4 ? Math.ceil(n / 2) : Math.max(n, 1);
 const layOK = d => Array.isArray(d.lay) && d.lay.length === d.comp.length && d.comp.length > 0;
 const layPad = lay => { const cols = lay.filter(x => x <= 6).map(x => (x - 1) % 3); return cols.length ? 7 + (3 - Math.min(...cols)) * 25 + 4 : 10; };
 const compCls = d => layOK(d) ? 'laid' : (d.comp.length > 4 ? 'comp2' + (d.name.length > 16 ? ' longname' : '') : d.comp.length ? '' : 'comp0');
-function cardHTML(c, o = {}) {
+export function cardHTML(c, o = {}) {
   if (!c) return '';
   if (o.back || c.faceDown) return cardBack(o);
   const d = c.def, el = mainEl(d);
@@ -189,7 +205,7 @@ function cardHTML(c, o = {}) {
 const CARD_W = 172, CARD_H = 240, STR_DX = 34, BOO_DX = 22;
 // How much of each card shows when tucked, measured from the real card face (name strip on top, Effect box at the bottom)
 const REVEAL = {};
-function measureCards() {
+export function measureCards() {
   const box = document.createElement('div');
   box.style.cssText = 'position:absolute;left:-9999px;top:0;visibility:hidden';
   box.innerHTML = CARD_DATA.map(d => `<div class="sc-measure" data-id="${esc(d.id)}">${cardHTML({ uid: 0, def: d })}</div>`).join('');
@@ -307,7 +323,7 @@ function imaginaryHTML(gs, x, y) {
     <div class="it-head">From<br>Effects</div><div class="it-icons">${shown.map(e => ic(e)).join('')}</div>${more > 0 ? `<div class="it-more">+${more}</div>` : ''}
     <div class="it-pop">${rows}<div class="it-note">Not a card: what Effects add to this Cob.</div></div></div>`;
 }
-function stackHTML(cr, o = {}) {
+export function stackHTML(cr, o = {}) {
   const gs = cr && cr.core && helpOn('gains') ? gainSources(o.res) : null;
   const L = layoutStack(cr, o.building);
   if (gs) L.w += IMAG_W + 8;   // room for the gains tab on the right
@@ -474,7 +490,7 @@ function ghosts(olds, before) {
 }
 
 // ----- the table: rally path, the ball, and the physical beats (serve, collide, hit) -----
-const TABLE = { path: [], lastAnim: -1, ball: null };
+export const TABLE = { path: [], lastAnim: -1, ball: null };
 function tableBox() { const tt = $('#tabletop'), r = tt.getBoundingClientRect(); return { left: r.left, top: r.top, width: tt.offsetWidth, height: tt.offsetHeight, k: r.width / (tt.offsetWidth || r.width) }; }
 function seatCenter(id, box) {
   const el = document.querySelector(`[data-seat="${id}"]`); if (!el) return null;
@@ -487,7 +503,7 @@ function curveBetween(a, b, box, bend) {
   const qx = mx + (cx - mx) * bend, qy = my + (cy - my) * bend - 40;
   return `M${a.x.toFixed(1)},${a.y.toFixed(1)} Q${qx.toFixed(1)},${qy.toFixed(1)} ${b.x.toFixed(1)},${b.y.toFixed(1)}`;
 }
-function drawPath() {
+export function drawPath() {
   const svg = $('#rallyPath'), tt = $('#tabletop'); if (!svg || !tt) return null;
   const r = tt.getBoundingClientRect(), k = r.width / (tt.offsetWidth || r.width);
   const box = { left: r.left, top: r.top, width: tt.offsetWidth, height: tt.offsetHeight, k };
@@ -504,7 +520,7 @@ function drawPath() {
   svg.innerHTML = `<defs><marker id="arrowHead" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#ffd27a"/></marker></defs>${out}<path id="ballTrack" d="${last || ''}" fill="none" stroke="none"/>`;
   return last;
 }
-function placeBall(atEnd = true) {
+export function placeBall(atEnd = true) {
   const ball = $('#ball'), track = $('#ballTrack');
   const g = UI.game;
   if (!ball) return;
@@ -645,7 +661,7 @@ function effectCallout(f, k, calm) {
   document.body.appendChild(beam);
   beam.animate([{ opacity: 0, scale: '0 1' }, { opacity: .9, scale: '1 1', offset: 0.15 }, { opacity: .7, offset: 0.8 }, { opacity: 0 }], { duration: life, fill: 'both' }).finished.then(() => beam.remove(), () => beam.remove());
 }
-function stackEl(role) { return document.querySelector(`#arena .crea.${role} .stack-wrap`); }
+export function stackEl(role) { return document.querySelector(`#arena .crea.${role} .stack-wrap`); }
 function tableFx() {
   const g = UI.game; if (!g) return;
   if (TABLE.game !== g) { TABLE.game = g; TABLE.path = []; TABLE.lastAnim = -1; }
@@ -757,7 +773,7 @@ function logText(l) {
   return l.text.replace(/ \((Puck )?Total Power \d+\)/g, '').replace(/Puck \d+ vs Block \d+ Total Power/g, 'Puck vs Block').replace(/ \(\d+ vs \d+\)/g, '');
 }
 // ----- Rink level: how much help the table gives (Club → House → Pro); each switch can be changed as an accommodation -----
-const HELP_KEYS = [
+export const HELP_KEYS = [
   ['tips', 'Help tips (the ? buttons)'],
   ['power', 'Total Power numbers and how they add up'],
   ['forecast', 'Forecast while building a Block (the likely result of Power vs Power)'],
@@ -768,7 +784,7 @@ const HELP_KEYS = [
   ['callouts', 'Effect call-outs in words when an Effect occurs'],
   ['pauses', 'Click-through pauses between segments'],
 ];
-const RINKS = {
+export const RINKS = {
   club: { label: 'Club Rink', blurb: 'Training ground at the rail: everything shown and explained, generous pauses, slower play.', speed: 1800, clock: 0,
     help: { tips: 1, power: 1, forecast: 1, preview: 1, gains: 1, cues: 1, aura: 1, callouts: 1, pauses: 1 } },
   house: { label: 'House Rink', blurb: 'Amateur play: Total Power and Effect cues stay; no Forecast, no Puck preview, no pauses.', speed: 1400, clock: 45,
@@ -777,7 +793,7 @@ const RINKS = {
     help: { tips: 0, power: 0, forecast: 0, preview: 0, gains: 0, cues: 0, aura: 0, callouts: 0, pauses: 0 } },
 };
 UI.settings.rink = 'club'; UI.settings.help = { ...RINKS.club.help }; UI.settings.clock = 0; UI.settings.fling = true;
-const helpOn = k => !UI.settings.help || UI.settings.help[k] !== 0;
+export const helpOn = k => !UI.settings.help || UI.settings.help[k] !== 0;
 function helpTip(html) {
   if (!helpOn('tips')) return '';
   return `<span class="help" tabindex="0" role="button" aria-label="Help">?<span class="tip-pop" role="tooltip">${html}</span></span>`;
@@ -807,7 +823,7 @@ function creationHTML(cr, res, title, sub) {
 // ----- rendering ---------------------------------------------------------------
 function phaseForStep(step) { return step >= 7 ? PH.PVP : step >= 6 ? PH.COLLIDE : step >= 4 ? PH.OPPOSED : PH.PLAY; }
 
-function render() { flip(renderNow_); follow(); renderArenaBank(); }
+export function render() { flip(renderNow_); follow(); renderArenaBank(); }
 // Desktop: scale the whole table so the prompt and your hand always fit in the window without scrolling.
 // The table is laid out wider than the screen by the same factor, so after scaling it still fills the width.
 const FIT = { s: 1 };
@@ -965,7 +981,7 @@ function overCoreHTML() {
     <div class="row"><button class="btn primary" data-act="again">Play again</button><button class="btn" data-act="setup">Change setup</button></div></div>`;
 }
 
-function poolFor(req) { const p = req.pool || UI.game.players[req.player].hand; return req.bankCards && req.bankCards.length ? p.concat(req.bankCards) : p; }
+export function poolFor(req) { const p = req.pool || UI.game.players[req.player].hand; return req.bankCards && req.bankCards.length ? p.concat(req.bankCards) : p; }
 
 // what the workbench shows: Modifiers may wait there with the Core spot empty; only a Cob with a Core can be Cobbled
 function buildShape(req) {
@@ -975,7 +991,7 @@ function buildShape(req) {
   for (const c of pool) { const r = UI.sel.get(c.uid); if (r && r !== 'core') shape[r].push(c); }
   return shape.str.length + shape.enh.length + shape.boo.length ? shape : null;
 }
-function buildSel(req) {
+export function buildSel(req) {
   const pool = poolFor(req);
   const core = req.fixedCore || pool.find(c => UI.sel.get(c.uid) === 'core');
   if (!core) return null;
@@ -986,7 +1002,7 @@ function buildSel(req) {
 
 const BUILD_HELP = 'Drag a card from your hand onto the <b>Core</b> spot. Then tuck more cards under it: drop <b>above or to the right</b> to Strengthen, <b>below</b> to Enhance, <b>to the left</b> to Boost. Drag a card back to your hand to take it out. Clicking a card works too.<br><br>Play Effects (drawing, pulling, replacing) resolve after you Cobble; the forecast ignores them.<br><br>Hover <b>Total Power</b> for the forecast and how it adds up.';
 // what the Cob being built would do, plus the Bank's building rules
-function constructInfo(req) { return bankConstructInfo(req, cobInfo(req)); }
+export function constructInfo(req) { return bankConstructInfo(req, cobInfo(req)); }
 function cobInfo(req) {
   const g = UI.game;
   const cr = buildSel(req);
@@ -1016,7 +1032,7 @@ function cobInfo(req) {
   return { html: `<div class="pp-title">${linkNames(esc(describeCreation(cr)), refsOf(cardsOf(cr)))}</div>${pred}${msg ? `<div class="warn">${msg}</div>` : ''}`, warn: msg, power, outcome, els, res };
 }
 
-function renderPrompt() {
+export function renderPrompt() {
   renderDecide();
   tutIconAll('#decide h3, #decide p, #decide .muted, #decide label, #decide .waiting');
 }
@@ -1079,8 +1095,8 @@ function buildPanelHTML(req, role) {
     <div class="buildbar"><button class="btn primary" data-act="cast" ${buildSel(req) ? '' : 'disabled title="Put a card in the Core spot first"'}>${req.purpose === 'block' ? 'Cobble Block' : req.purpose === 'modifiers' ? 'Add these' : 'Cobble'}</button></div>
   </div>`;
 }
-function renderBuild() { flip(() => { renderArena(); renderPrompt(); renderHand(); }); renderBuildSheet(); }
-function placeCard(uid, zone) {
+export function renderBuild() { flip(() => { renderArena(); renderPrompt(); renderHand(); }); renderBuildSheet(); }
+export function placeCard(uid, zone) {
   const req = UI.pending;
   if (!req || req.type !== 'construct') return;
   const prev = UI.sel.get(uid);
@@ -1144,7 +1160,7 @@ document.addEventListener('pointerdown', ev => {
   else if (!el) hideElTip();
 }, true);
 window.addEventListener('scroll', hideElTip, true);
-function hidePop() { if (UI.popFor) UI.popHid = Date.now(); $('#cardpop').hidden = true; UI.popFor = null; }
+export function hidePop() { if (UI.popFor) UI.popHid = Date.now(); $('#cardpop').hidden = true; UI.popFor = null; }
 // hovering a card name, or any face-up card on the table or in hand, shows a large view of it
 const POP_SEL = '.cn, .sc[data-card], .card[data-pid], .pcard-mini';
 let popTimer = null;
@@ -1171,7 +1187,7 @@ document.addEventListener('pointerdown', ev => {
 window.addEventListener('scroll', hidePop, true);
 
 // pointer-based dragging (mouse, pen and touch)
-const DRAG = { d: null, justDropped: false };
+export const DRAG = { d: null, justDropped: false };
 document.addEventListener('pointerdown', ev => {
   const el = ev.target.closest('[data-drag]');
   if (!el || ev.button > 0 || !UI.pending) return;
@@ -1361,7 +1377,7 @@ function collectZoneFor(p) {
   return !!(req && req.type === 'cards' && req.purpose === 'collect' && req.player === p.id && !p.ai && UI.handoffFor == null);
 }
 // whose seat is at the bottom of the table: the person whose hand is showing
-function viewerId() {
+export function viewerId() {
   const g = UI.game, req = UI.pending;
   return req && !g.players[req.player].ai ? req.player : (UI.revealedTo ?? (humans()[0] && humans()[0].id));
 }
@@ -1454,7 +1470,7 @@ function renderNowBar() {
   const sn = document.getElementById('stageNow');
   if (sn) { sn.className = 'nowbar k-' + l.kind; sn.innerHTML = el.innerHTML; }
 }
-function renderPlayback() {
+export function renderPlayback() {
   document.querySelectorAll('[data-act=speed]').forEach(b => b.setAttribute('aria-pressed', String(+b.dataset.ms === UI.settings.speed)));
   const pb = $('#pauseBtn');
   pb.textContent = UI.paused ? 'Resume' : 'Pause';
@@ -1462,7 +1478,7 @@ function renderPlayback() {
   $('#nextBtn').disabled = !UI.busy;
 }
 // wait one beat; Pause holds the beat open until Next or Resume
-function beat(ms) {
+export function beat(ms) {
   // each beat owns its timer: an old game's beat finishing must never cancel the new game's timer
   return new Promise(res => {
     let t = null;
@@ -1471,5 +1487,5 @@ function beat(ms) {
     if (!UI.paused) { t = setTimeout(wake, ms); UI.timer = t; }
   });
 }
-const BEAT = { rally: 1.3, outcome: 1.5, hit: 1.8, big: 1.5, pvp: 1.3, cast: 1.2, serve: 1.1, sys: 0.6 };
+export const BEAT = { rally: 1.3, outcome: 1.5, hit: 1.8, big: 1.5, pvp: 1.3, cast: 1.2, serve: 1.1, sys: 0.6 };
 

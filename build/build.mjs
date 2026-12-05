@@ -4,13 +4,17 @@
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { unmodule } from './unmodule.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const read = p => readFileSync(join(root, p), 'utf8');
 
-// the script: every source file in build/order.json, in that order (the order matters: later files build on earlier ones)
+// the script: every source file in build/order.json, in that order. The files are ES modules; the page is one file,
+// so the build joins them into one script: their import lines come out and `export ` is dropped from declarations.
+// order.json lists each file after the files it imports (build/check-modules.mjs checks this), except that files
+// in web/ may import each other both ways: they only call each other once the page is running.
 const order = JSON.parse(read('build/order.json'));
-const js = order.map(read).join('');
+const js = order.map(p => unmodule(read(p))).join('');
 
 // the asset stylesheet: {{asset:mime:path}} becomes an inline data URL
 const inline = css => css.replace(/\{\{asset:([^:}]+):([^}]+)\}\}/g,

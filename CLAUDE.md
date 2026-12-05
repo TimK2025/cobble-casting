@@ -16,5 +16,7 @@ Every feature must be playable by voice: its state readable, its choices listed 
 
 ## Checks before every commit
 
+- `node build/check-modules.mjs` must pass: every file imports what it uses, imports point down
+  (web → ai → engine → cards, card names through `cards/index.js`), and the engine side touches no page.
 - `node build/build.mjs` builds `dist/index.html`.
 - `node sim/run.mjs 40 --check` must pass. A failure means the change touched the rules; that is fine only when the change was meant to, and the commit says so and updates `sim/baseline.json`.

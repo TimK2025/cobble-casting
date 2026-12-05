@@ -1,7 +1,10 @@
 // ── The Bank: the table's side (prototype, Tim 2026-12-01/02) ──
 // Each seat's Bank and Kit rows, the Arena's Bank in the middle, bank-shot target buttons, the Rules section.
 // Called from render, seatHTML, renderHand, constructInfo and openRules; the styles are in web/styles/bank.css.
-function bankRowHTML(p) {
+import { PH, calc, cardsOf, isBlind } from '../engine/power.js';
+import { ARENA_SEAT, BANK_KIT, bankCob, bankCobName, bankCode, bankDecode } from '../engine/bank.js';
+import { $, UI, buildSel, cn, esc, ic } from './table.js';
+export function bankRowHTML(p) {
   const g = UI.game, req = UI.pending;
   if (!g || !g.opts.bank || !p.bank || !p.bank.length) return kitRowHTML(p);
   const aim = req && req.type === 'target' && !g.players[req.player].ai;
@@ -16,7 +19,7 @@ function bankRowHTML(p) {
 }
 function kitRowHTML(p) { const g = UI.game; if (!g || !g.opts.bank || !p.kit) return ''; const k = BANK_KIT[p.kit]; return `<div class="kitrow${p.kitSpent ? ' spent' : ''}" title="${esc(k[2])}">Kit · ${esc(k[1])}: <b>${esc(k[0])}</b>${p.kitSpent ? ' (spent)' : ''}</div>`; }
 // the Arena's Bank in the middle of the table (Bank games with a Bank Arena)
-function renderArenaBank() {
+export function renderArenaBank() {
   try {
     const g = UI.game, host = document.getElementById('arena') && document.getElementById('arena').parentElement;
     let el = document.getElementById('arenaBank');
@@ -31,7 +34,7 @@ function renderArenaBank() {
   } catch (e) { console.error('Arena Bank', e); }
 }
 // while Cobbling, Banked cards available to the Cob sit in the hand tray, marked
-function markBankedInHand() {
+export function markBankedInHand() {
   const req = UI.pending;
   if (req && req.type === 'construct' && req.bankCards && req.bankCards.length) {
     const ids = new Set(req.bankCards.map(c => String(c.uid)));
@@ -40,7 +43,7 @@ function markBankedInHand() {
   }
 }
 // the Bank's building rules, added to what the Cob being built would do
-function bankConstructInfo(req, r) {
+export function bankConstructInfo(req, r) {
   if (!req || !req.bankCards || !req.bankCards.length) return r;
   const cr = buildSel(req); if (!cr) return r;
   const bank = new Set(req.bankCards), all = cardsOf(cr), nBank = all.filter(c => bank.has(c)).length;
@@ -52,13 +55,13 @@ function bankConstructInfo(req, r) {
   if (msg) { r.warn = (r.warn ? r.warn + ' ' : '') + msg; r.html += `<div class="warn">${msg}</div>`; }
   return r;
 }
-function bankTargetBtn(g, code) {
+export function bankTargetBtn(g, code) {
   const cob = bankCob(g, code), { pid } = bankDecode(code);
   let pw = ''; try { pw = calc(g, cob, null, PH.PVP).power; } catch (e) {}
   return `<button class="btn" data-act="target" data-pid="${code}">${ic('bank', 'bank-in')} ${pid === ARENA_SEAT ? "The Arena's" : esc(g.pname(pid)) + "'s"} Banked ${esc(bankCobName(cob, UI.pending ? UI.pending.player : -1))} <span class="muted">Total Power ${pw} · bank shot</span></button>`;
 }
 // the Rules screen's Bank section (Bank games only)
-function addBankRules() {
+export function addBankRules() {
   const g = UI.game; if (!g || !g.opts.bank) return;
   const at = document.querySelector('#modal .rules section:nth-of-type(3)');
   const html = `<section><h3>${ic('bank')} The Bank (prototype)</h3>

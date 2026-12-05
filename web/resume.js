@@ -1,13 +1,19 @@
 // ── Mid-game saving (2026-11-19) ─────────────────────────────────────────────────────────────────
 // The engine is deterministic: a game is its setup, its seed and the decisions made at the table. So the save is
 // {setup, seed, your decisions}; resuming starts the same game and replays those decisions instantly.
-const RESUME = { rec: null, replaying: false, timer: null };
-function resumeRecordStart(cfg) {
+import { UI, esc, render } from './table.js';
+import { answerCurrent, flash } from './drive.js';
+import { closeModal } from './modals.js';
+import { startGame } from './setup.js';
+import { CAMP, CAMP_RINKS, campLoad, campRefresh, campStore } from './campaign.js';
+import { campRegisterPersona } from './my-persona.js';
+export const RESUME = { rec: null, replaying: false, timer: null };
+export function resumeRecordStart(cfg) {
   if (RESUME.replaying) return;
   RESUME.rec = { cfg: JSON.parse(JSON.stringify(cfg)), seed: UI.game.opts.seed, answers: [], campaign: CAMP.active || null, at: Date.now() };
   resumeSave();
 }
-function resumeSave(now) {
+export function resumeSave(now) {
   const s = CAMP.save, r = RESUME.rec;
   if (!s || !r || RESUME.replaying) return;
   clearTimeout(RESUME.timer);
@@ -18,12 +24,12 @@ function resumeSave(now) {
   };
   if (now) write(); else RESUME.timer = setTimeout(write, 1200);   // one write at a time, not on every tap
 }
-function resumeClear() {
+export function resumeClear() {
   RESUME.rec = null; clearTimeout(RESUME.timer);
   if (CAMP.save) { CAMP.save.ipCleared = Date.now(); delete CAMP.save.inProgress; campStore(); }
 }
 // record every decision you make (and a Puck flung at a player); called from answerCurrent and flungTarget
-function resumeRecordAnswer(a, flung) {
+export function resumeRecordAnswer(a, flung) {
   if (!RESUME.rec || RESUME.replaying) return;
   if (!flung && !(UI.pending && !UI.game.players[UI.pending.player].ai)) return;
   RESUME.rec.answers.push(flung ? a : JSON.parse(JSON.stringify(a))); resumeSave();
@@ -61,7 +67,7 @@ function resumeLabel(ip) {
   const when = new Date(ip.at).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
   return `${r ? esc(r.name) : ip.cfg && ip.cfg.tutorial ? 'Tutorial' : 'Stand-alone game'} · Rally ${ip.rally || 1} · saved ${esc(when)}`;
 }
-function resumeEntryHTML(s) {
+export function resumeEntryHTML(s) {
   return s && s.inProgress ? `<div class="resume-entry"><button class="btn primary" type="button" data-act="resume">Resume game</button><span class="muted small">${resumeLabel(s.inProgress)}</span></div>` : '';
 }
 document.addEventListener('click', ev => {
@@ -69,7 +75,7 @@ document.addEventListener('click', ev => {
   ev.preventDefault(); resumeGame();
 });
 // show "Resume game" on the New game screen and at the top of the Campaign screen
-function resumeRefreshSetup() {
+export function resumeRefreshSetup() {
   const f = document.getElementById('setupForm'), s = CAMP.save;
   if (!f) return;
   const old = document.getElementById('resumeEntry'); if (old) old.remove();
@@ -78,7 +84,7 @@ function resumeRefreshSetup() {
   f.insertBefore(d, f.firstChild);
 }
 // Resume game at the top of the Campaign screen
-function resumeCampaignEntry() {
+export function resumeCampaignEntry() {
   const body = document.querySelector('#modal .sheet-body .camp');
   if (body && CAMP.save && CAMP.save.inProgress) body.insertAdjacentHTML('afterbegin', resumeEntryHTML(CAMP.save));
 }
@@ -129,7 +135,7 @@ const HOLLIS_SVG = `<svg class="hollis-face" viewBox="0 0 120 120" role="img" ar
 </svg>`;
 // each copy needs its own ids, or several portraits on one page would share (and lose) their gradients
 let hollisN = 0;
-function hollisFace(size = 56, cls = '') {
+export function hollisFace(size = 56, cls = '') {
   const n = ++hollisN;
   return `<span class="hollis ${cls}" style="--hs:${size}px">${HOLLIS_SVG.replace(/hf(Bg|Skin|Coat|Clip)/g, `hf$1${n}`)}</span>`;
 }

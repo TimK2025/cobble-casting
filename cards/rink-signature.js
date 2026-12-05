@@ -2,6 +2,8 @@
 // (campaign.js CAMP_RINKS: which Elements and Effect kinds its pool favours); these cards carry the theme further.
 // Standard-tier cards follow the S1 v3 budget: ≤ 4 icons, net potential ≤ 5 (rules-reference.md "Effect vocabulary").
 // Ropewalk cards are Training-tier: one Element kind, one simple Effect.
+import { CARD_DATA } from './card-data.js';
+import { EFFECTS, add, oHas, oLacks } from './effects.js';
 (function () {
   const P = n => '{{power}}'.repeat(n);
   const T = (el, n) => `{{${el}}}`.repeat(n);

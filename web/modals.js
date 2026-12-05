@@ -1,5 +1,22 @@
 // ----- modals ----------------------------------------------------------------------
-function openModal(title, html) {
+import { INTERPRETATIONS } from '../cards/index.js';
+import { PERSONAS, PERSONA_IDS } from '../engine/personas.js';
+import { DEFS, PH } from '../engine/power.js';
+import { AI } from '../ai/basic.js';
+import {
+  $, DRAG, FX_LABEL, RINKS, UI, beat, buildSel, cardBack, cardHTML, colorEl, drawPath, esc, fxKind, fxText, helpOn,
+  hidePop, humans, ic, placeBall, stackEl, viewerId
+} from './table.js';
+import { answerCurrent, drawRuleOf, flash, handRowsFit, minCobShort } from './drive.js';
+import { addBankRules } from './bank.js';
+import { bandWords } from './setup.js';
+import { renderBuildSheet } from './phone-build.js';
+import { CAMP, CAMP_RINKS, campObserve } from './campaign.js';
+import { RESUME, hollisFace, resumeClear } from './resume.js';
+import { TUT, tutTipResume } from './modes-home.js';
+import { tutCheck, tutMeetLine } from './tutorial.js';
+import { tutGlossaryHTML, tutIconizeModal, tutModalIcons } from './icons-and-words.js';
+export function openModal(title, html) {
   html = tutModalIcons(title, html);
   showModal(title, html);
   tutIconizeModal();
@@ -27,9 +44,9 @@ function dealFx(pid) {
 // who Serves first: the reveal-then-draw, staged in the middle of the table
 const fdK = () => Math.max(.55, Math.min(1.7, UI.settings.speed / 1400));
 const fdStill = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
-function fdClose(now) { const o = document.getElementById('fdraw'); if (!o) return; if (now || fdStill()) { o.remove(); return; } o.classList.add('out'); setTimeout(() => o.remove(), 380); }
+export function fdClose(now) { const o = document.getElementById('fdraw'); if (!o) return; if (now || fdStill()) { o.remove(); return; } o.classList.add('out'); setTimeout(() => o.remove(), 380); }
 function fdAnim(el, frames, opts) { if (!el || fdStill()) return; try { el.animate(frames, opts); } catch (e) {} }
-async function firstDrawFx(req, my) {
+export async function firstDrawFx(req, my) {
   const g = UI.game, k = fdK();
   let o = document.getElementById('fdraw');
   hidePop();
@@ -70,7 +87,7 @@ async function firstDrawFx(req, my) {
     await beat(150 * k);
   }
 }
-async function firstWinFx(req, my) {
+export async function firstWinFx(req, my) {
   const g = UI.game, k = fdK(), o = document.getElementById('fdraw');
   if (!o) return;
   const st = o.querySelector(`.fd-seat[data-fd="${req.pid}"]`);
@@ -94,9 +111,9 @@ async function firstWinFx(req, my) {
   await beat(250 * k);
 }
 // click-through pauses between segments that don't end in a player's choice
-function cpOn() { return UI.settings.checkpoints && UI.game && humans().length > 0; }
-function cpDone() { const w = UI.cpWait; UI.cpWait = null; document.querySelectorAll('.cp-bar, .cp-inline').forEach(el => el.remove()); if (w) w(); }
-function checkpoint(title, sub, host) {
+export function cpOn() { return UI.settings.checkpoints && UI.game && humans().length > 0; }
+export function cpDone() { const w = UI.cpWait; UI.cpWait = null; document.querySelectorAll('.cp-bar, .cp-inline').forEach(el => el.remove()); if (w) w(); }
+export function checkpoint(title, sub, host) {
   if (RESUME.replaying) return Promise.resolve();   // no pauses while a saved game replays
   cpDone();
   return new Promise(res => {
@@ -131,13 +148,13 @@ function personaState(p) {
   }
   return 'off';
 }
-function personaMini(p) {
+export function personaMini(p) {
   const d = DEFS['persona-' + p.persona]; if (!d) return '';
   const [t, txt] = d.fx[0], st = personaState(p), fired = UI.personaFired && UI.personaFired.pid === p.id && Date.now() - UI.personaFired.at < 2500;
   return `<div class="pcard-mini ${st}${fired ? ' fired' : ''}" data-pid="${esc(d.id)}" data-persona="${p.id}" tabindex="0" aria-label="${esc(d.name)} persona: ${esc(PERSONAS[p.persona].moment)}, ${esc(PERSONAS[p.persona].text)}">
 <b class="pm-name">${esc(d.name)}</b> <span class="pm-k">${fxKind(t)}</span> <span class="pm-t">${colorEl(fxText(txt))}</span></div>`;
 }
-function personaFire(pid) {
+export function personaFire(pid) {
   UI.personaFired = { pid, at: Date.now() };
   const el = document.querySelector(`.pcard-mini[data-persona="${pid}"]`);
   if (!el) return;
@@ -159,7 +176,7 @@ function personaFire(pid) {
 // the Block wins Power vs Power and turns round to become the new Puck
 // Tim (2026-11-26): a stronger rollover — the Block lifts, slides along an arc into the Puck spot leaving a fading trail,
 // then lands with the glow and the "Puck ← Block" tag
-function rolloverFx(w, from) {
+export function rolloverFx(w, from) {
   const to = w.getBoundingClientRect(), tt = $('#tabletop'); if (!to.width || !tt) return promoteFx();
   // the copies live inside the table, so they get the table's own scaling (phones, the desktop fit) and stay card-sized;
   // the table element itself is never redrawn, so a re-render mid-slide can't cut them short
@@ -209,7 +226,7 @@ function rolloverFx(w, from) {
   trail.forEach((g, i) => g.animate(frames.map(f => ({ ...f, opacity: f.offset === 0 || f.offset === 1 ? 0 : .3 / (i + 1) })), { duration: dur, delay: (i + 1) * 70 * k, easing: 'cubic-bezier(.4,0,.35,1)', fill: 'both' }));
   setTimeout(() => { if (document.body.classList.contains('rolling')) done(); }, dur + 600);   // safety net
 }
-function promoteFx(withTag = true) {
+export function promoteFx(withTag = true) {
   if (UI.settings.speed === 0 || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
   const P = stackEl('pong'), crea = document.querySelector('#arena .crea.pong');
   if (!P) return;
@@ -231,8 +248,8 @@ function promoteFx(withTag = true) {
 const FOLLOW = { key: null, touched: 0 };
 ['touchstart', 'wheel'].forEach(t => window.addEventListener(t, ev => { if (!(ev.target.closest && ev.target.closest('#hand'))) FOLLOW.touched = Date.now(); }, { passive: true }));
 // ----- the Receiver's clock: a Puck icon crosses the top of the screen while a human Receiver Cobbles a Block -----
-const CLOCK = { req: null, start: 0, used: 0, raf: 0, last: 0 };
-function clockStop() {
+export const CLOCK = { req: null, start: 0, used: 0, raf: 0, last: 0 };
+export function clockStop() {
   const was = !!CLOCK.req;
   CLOCK.req = null; CLOCK.f = 0; cancelAnimationFrame(CLOCK.raf);
   const el = document.getElementById('ballClock'); if (el) el.remove();
@@ -310,7 +327,7 @@ function stageFit() {
   drawPath(); placeBall(true);
 }
 // after every step: keep the table in view, let the Campaign record what happened, forget a finished saved game, and let the tutorial speak
-function follow() {
+export function follow() {
   followTable();
   try { campObserve(); } catch (e) { console.error('Campaign record', e); }
   if (UI.game && UI.game.over && RESUME.rec && !RESUME.replaying) resumeClear();   // a finished game has nothing to resume
@@ -361,7 +378,7 @@ function followTable() {
   requestAnimationFrame(() => el.scrollIntoView({ block, behavior: 'smooth' }));
 }
 // cards drawn into a hand that isn't laid out on screen (another player's, or a hidden one): a card back flies to that seat
-function drawFx(src, handsBefore) {
+export function drawFx(src, handsBefore) {
   const g = UI.game; if (!g || !handsBefore) return;
   let n = 0;
   g.players.forEach((p, id) => {
@@ -375,7 +392,7 @@ function drawFx(src, handsBefore) {
 }
 // before the first Rally: each human player sees their persona and clicks through
 // before the first Serve: each human looks over their opening hand at full size, then clicks Ready
-async function handReview(req) {
+export async function handReview(req) {
   if (RESUME.replaying) return;
   const g = UI.game, hs = g.players.filter(p => !p.ai), many = hs.length > 1 && UI.settings.privacy;
   const rally = (req && req.rally) || 1, server = req && req.server != null ? req.server : g.firstServer;
@@ -394,7 +411,7 @@ async function handReview(req) {
   $('#modal').hidden = true;
 }
 // "Meet the players" (Tim, 2026-11-27): every game opens on the whole table — each seat, its character and ability, in play order
-async function personaIntro() {
+export async function personaIntro() {
   if (RESUME.replaying) return;
   const g = UI.game; if (!g) return;
   const tut = typeof TUT !== 'undefined' && TUT.active;
@@ -421,7 +438,7 @@ async function personaIntro() {
   $('#modal').hidden = true;
 }
 // Close: a tutorial tip goes back to the game it paused
-function closeModal() {
+export function closeModal() {
   const r = tutTipResume();
   hideModal();
   if (r) r();
@@ -429,7 +446,7 @@ function closeModal() {
 function hideModal() {
   if (UI.personaWait) { const r = UI.personaWait; UI.personaWait = null; $('#modal').hidden = true; r(); return; } if (!UI.game && !$('#modal').hidden && $('#modal').querySelector('#setupForm')) return; $('#modal').hidden = true; }
 
-function openRules() { openRulesBase(); addBankRules(); }
+export function openRules() { openRulesBase(); addBankRules(); }
 function openRulesBase() {
   openModal('Rules reference', `
     <div class="rules">
@@ -456,7 +473,7 @@ function openRulesBase() {
       <section><h3>Rulings made for this build</h3><dl class="interp">${INTERPRETATIONS.map(([a, b]) => `<dt>${esc(a)}</dt><dd>${esc(b)}</dd>`).join('')}</dl></section>
     </div>`);
 }
-function openDeck() {
+export function openDeck() {
   const g = UI.game;
   const defs = g.deckList.map(id => DEFS[id]).sort((a, b) => a.name.localeCompare(b.name));
   openModal(`This game's deck · ${defs.length} cards`, `<div class="cards grid">${defs.map(d => cardHTML({ uid: 0, def: d, faceDown: false })).join('')}</div>`);

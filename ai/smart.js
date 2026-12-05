@@ -3,7 +3,9 @@
 // what an opponent *might* hold by sampling from every card they can't see
 // (the deck plus the other players' hands), sized to that opponent's hand.
 // ---------------------------------------------------------------------------
-const SMART = {
+import { PH, calc, cardsOf, rawEffects, selfDestroyed } from '../engine/power.js';
+import { AI } from './basic.js';
+export const SMART = {
   rng(game) {                           // its own random stream, so it never disturbs the game's dealing
     let a = (game.uid * 2654435761 + game.log.length * 97 + 12345) >>> 0;
     return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };

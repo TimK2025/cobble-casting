@@ -2,14 +2,19 @@
 // hand sizes and every Bank setting, each played on both with the same seed. Two games match when their logs,
 // every request with its options, and the final state are identical. Older checkouts with a bank/ folder load too.
 import { readFileSync } from 'node:fs'; import vm from 'node:vm'; import { join } from 'node:path';
+import { unmodule } from '../build/unmodule.mjs';
+// the other checkout: its engine-side files joined into one script, as the build joins them (older checkouts are plain scripts)
 function load(root, oldStyle) {
   const order = JSON.parse(readFileSync(join(root, 'build/order.json'), 'utf8')).filter(p => /^(cards|engine|ai)\/|^bank\/(engine|ai)\.js$/.test(p));
   const ctx = vm.createContext({ console, Math, Date, JSON });
-  vm.runInContext((oldStyle ? 'var PERSONA_FX={};' : '') + order.map(p => readFileSync(join(root, p), 'utf8')).join('\n') + ';globalThis.__a={Game,AI,setMonoTraining,setBankCards}', ctx);
+  vm.runInContext((oldStyle ? 'var PERSONA_FX={};' : '') + order.map(p => unmodule(readFileSync(join(root, p), 'utf8'))).join('\n') + ';globalThis.__a={Game,AI,setMonoTraining,setBankCards}', ctx);
   return ctx.__a;
 }
 // usage: node sim/compare.mjs <other checkout> — plays the same games on both and compares them move by move
-const A = load(process.argv[2], true), B = load(join(import.meta.dirname, '..'), false);
+const A = load(process.argv[2], true);
+// this checkout: its modules, imported as they are (the Game sets its own card switches from its options)
+const { Game } = await import('../engine/game.js'), { AI } = await import('../ai/basic.js');
+const B = { Game, AI, setMonoTraining() {}, setBankCards() {} };
 const BASE = { aiLevel: 'clever', deckMode: 'basic60', boostMode: 'per', redrawMods: false, receiveDraw: 'top', minCob: 2, bandRule: 'half', deckAuto: true, deckExtra: 0 };
 function play(api, cfg, seed) {
   api.setMonoTraining(true); api.setBankCards(!!cfg.bank);
