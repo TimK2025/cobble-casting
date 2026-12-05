@@ -33,32 +33,23 @@ async function openHome() {
         <b>Campaign</b><span>Climb from the club Rinks to the City Rink with your own persona card. Your progress and Reputation are saved.</span></button>
     </div></div>`);
 }
-// a modal with the home screen open can't be dismissed into an empty table
-const modesClose0 = closeModal;
-closeModal = function () {
-  if (TUT.resume && $('#modal').querySelector('.tut-tip')) { const r = TUT.resume; TUT.resume = null; TUT.open = false; modesClose0(); r(); return; }
-  return modesClose0();
-};
+// closing a tutorial tip hands back the game it paused (closeModal runs it once the modal is hidden)
+function tutTipResume() {
+  if (!(TUT.resume && $('#modal').querySelector('.tut-tip'))) return null;
+  const r = TUT.resume; TUT.resume = null; TUT.open = false; return r;
+}
 
 // a "back to the modes" button at the top of the Stand-alone setup and the Campaign screen
 function modesBackBtn() { return '<button class="btn ghost small home-back" type="button" data-act="home">← All modes</button>'; }
-const modesOpenSetup0 = openSetup;
-openSetup = function () {
-  holdGame();
-  modesOpenSetup0();
+function homeSetupBack() {
   const f = document.getElementById('setupForm');
   if (!f) return;
-  const ce = document.getElementById('campEntry'); if (ce) ce.remove();   // the Campaign has its own place on the home screen now
   if (!document.getElementById('homeBack')) { const d = document.createElement('div'); d.id = 'homeBack'; d.innerHTML = modesBackBtn(); f.insertBefore(d, f.firstChild); }
-};
-const modesOpenCampaign0 = openCampaign;
-openCampaign = async function (...a) {
-  holdGame();
-  const r = await modesOpenCampaign0(...a);
+}
+function homeCampaignBack() {
   const body = $('#modal .sheet-body');
   if (body && !body.querySelector('.home-back')) body.insertAdjacentHTML('afterbegin', `<div>${modesBackBtn()}</div>`);
-  return r;
-};
+}
 
 // the Cob icon (Tim, 2026-11-27: "the gold-outlined stack would make a great Cob icon")
 ICONS.cob = [96, 96]; TOK_LABEL.cob = ['Cob', 'Two or more cards Cobbled together; plays as one'];

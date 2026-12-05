@@ -194,19 +194,16 @@ function tutSeenFor(g) {
   };
   return set;
 }
-// mark the game as the tutorial (and not a Campaign match) whenever it starts, including on Resume
-const modesStart0 = startGame;
-startGame = function (cfg) {
-  if (UI.menuHold) { UI.menuHold = null; UI.paused = false; }   // the old game is replaced, not resumed
-  clearTimeout(UI.timer);
+// mark the game as the tutorial (and not a Campaign match) whenever it starts, including on Resume; called from startGame
+function tutBeforeStart(cfg) {
   TUT.active = !!(cfg && cfg.tutorial);   // set before the game starts, so its opening screens know it's the tutorial
   TUT.stage = TUT.active ? (cfg.tutStage || 2) : 0;   // (a tutorial saved before the two stages existed is the full game)
-  const r = modesStart0(cfg);
+}
+function tutAfterStart(cfg) {
   TUT.active = !!(cfg && cfg.tutorial); TUT.game = TUT.active ? UI.game : null;
   TUT.seen = tutSeenFor(TUT.active ? UI.game : null); if (TUT.active && cfg.tutCarry) cfg.tutCarry.forEach(id => { if (!TUT.seen.has(id)) TUT.seen.add(id); }); TUT.inIntro = false; TUT.shown = TUT.active ? tutKnown() : new Set(); TUT.outcomes = new Set(); TUT.logSeen = 0; TUT.open = false;
   const cp = document.getElementById('coachPanel'); if (cp) cp.hidden = true; if (TUT.resume) { const r0 = TUT.resume; TUT.resume = null; r0(); }
-  return r;
-};
+}
 
 // ── the tutorial: Coach Hollis's tips, each shown once, when the table is waiting on you ──
 const TUT_OUTCOME = {
@@ -287,10 +284,12 @@ const TUT_EFFECT = {
 // the coach panel: docked at the bottom with no dimming, so the table above stays in view while Hollis explains
 function coachPanel(title, html) {
   TUT.open = true;
+  try { html += tutNewIcons([...TUT.seen].pop()); } catch (e) {}
   let el = document.getElementById('coachPanel');
   if (!el) { el = document.createElement('div'); el.id = 'coachPanel'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-live', 'polite'); document.body.appendChild(el); }
   el.innerHTML = `<div class="coach-h">${hollisFace(38)}<span><b>Coach Hollis</b> · ${esc(title)}</span></div><div class="tut">${html}</div><div class="row"><button class="btn primary" type="button" data-act="tut-ok">Got it</button></div>`;
   el.hidden = false;
+  try { tutIconize(el.querySelector('.tut'), undefined, true); } catch (e) {}
   const ar = document.getElementById('arena'); if (ar && ar.scrollIntoView) ar.scrollIntoView({ block: 'start', behavior: 'smooth' });
 }
 function tutCheck() {
@@ -309,13 +308,9 @@ function tutShow(title, html) {
   TUT.open = true;
   openModal(`Coach Hollis · ${title}`, `<div class="tut tut-tip"><div class="tut-coach">${hollisFace(64)}<div class="tut-body">${html}</div></div><div class="row"><button class="btn primary" type="button" data-act="tut-ok">Got it</button></div></div>`);
 }
-const modesFollow0 = follow;
-follow = function () { modesFollow0(); try { tutCheck(); } catch (e) { console.error('Tutorial', e); } };
 
-// the end of the practice game
-const modesOver0 = overHTML;
-overHTML = function () {
-  const base = modesOver0();
+// the end of the practice game (called from overHTML)
+function tutOverHTML(base) {
   if (!TUT.active || UI.game !== TUT.game) return base;
   const g = UI.game;
   if (TUT.stage === 1) {   // one Rally done: on to the screens between the games
@@ -328,7 +323,7 @@ overHTML = function () {
   try { localStorage.setItem(TUT_DONE_KEY, String(Date.now())); } catch (e) {}
   return base.replace(/<div class="row">[\s\S]*<\/div><\/div>$/, `<div class="tut-done tut-coach">${hollisFace(56)}<div><p class="tut-body"><b>Coach Hollis:</b> “That's the game. You know enough to play anyone — the rest you learn at the rail. Now sit down a minute: before you play for real, I write your persona card.”</p>${tutLore('done')}</div></div>
     <div class="row"><button class="btn primary" data-act="interview">Sit for the interview</button><button class="btn" data-act="mode-campaign">Start the Campaign</button><button class="btn" data-act="mode-standalone">Stand-alone game</button><button class="btn ghost" data-act="mode-tutorial">Tutorial again</button><button class="btn ghost" data-act="home">All modes</button></div></div>`);
-};
+}
 
 document.addEventListener('click', ev => {
   const t = ev.target.closest('[data-act]'); if (!t) return;

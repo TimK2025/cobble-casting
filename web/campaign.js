@@ -259,7 +259,14 @@ function repHTML(r, compact) {
 }
 
 // ── screens ──
+// the Campaign screen, with Resume game when one is saved and a way back to the modes
 async function openCampaign(focus) {
+  holdGame();
+  await openCampaignScreen(focus);
+  resumeCampaignEntry();
+  homeCampaignBack();
+}
+async function openCampaignScreen(focus) {
   openModal('Campaign', '<p class="muted">Loading your Campaign…</p>');
   await campLoad(); const s = await campRefresh();
   if (!s) return;
@@ -311,7 +318,7 @@ function campPlay(rinkId) {
   startGame({ players, aiLevel: r.ai, deckMode: r.pool ? 'rink' : r.deck, rinkPool: r.pool || null, boostMode: 'per', rink: r.rink, clock: r.clock, fling: true, monoT1: true, drawRule: 'receive', defl: 'half' });
 }
 
-// ── the Campaign's parts of the table (called from startGame, follow, overHTML and openSetup) ──
+// ── the Campaign's parts of the table (called from startGame, follow and overHTML) ──
 // the game-over panel in a Campaign match: the Rink's tally, and buttons to play here again or go back to the Campaign
 function campOverHTML(base) {
   if (!CAMP.active) return base;
@@ -319,15 +326,6 @@ function campOverHTML(base) {
   const line = `<div class="camp-result"><b>${esc(r.name)}</b> · ${st ? `${st.won} of ${r.need} wins` : ''}${lr && lr.moved ? ` · <b class="camp-w">${esc(lr.moved)}</b>` : ''}</div>`;
   return base.replace(/<div class="row"><button class="btn primary" data-act="again">Play again<\/button><button class="btn" data-act="setup">Change setup<\/button><\/div>/,
     `${line}<div class="row"><button class="btn primary" data-act="campagain">Play again here</button><button class="btn" data-act="campaign">Campaign</button></div>`);
-}
-// the New game screen's way into the Campaign
-function campSetupEntry() {
-  const f = document.getElementById('setupForm');
-  if (f && !document.getElementById('campEntry')) {
-    const d = document.createElement('div'); d.id = 'campEntry'; d.className = 'camp-entry';
-    d.innerHTML = '<button class="btn primary" type="button" data-act="campaign">Campaign</button><span class="muted">Climb from club Rinks to the City Rink. Your progress and Reputation are saved.</span>';
-    f.insertBefore(d, f.firstChild);
-  }
 }
 document.addEventListener('click', ev => {
   const t = ev.target.closest('[data-act]'); if (!t) return;

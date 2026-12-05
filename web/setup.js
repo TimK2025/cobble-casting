@@ -20,7 +20,14 @@ function syncSetup() {
   $('#addp').disabled = n >= 6;
   document.querySelectorAll('[data-act=delp]').forEach(b => b.disabled = n <= 2);
 }
+// the Stand-alone setup: the form, Resume game when one is saved, and a way back to the modes
 function openSetup() {
+  holdGame();
+  openSetupForm();
+  resumeRefreshSetup(); campLoad().then(campRefresh).then(resumeRefreshSetup);
+  homeSetupBack();
+}
+function openSetupForm() {
   const c = UI.lastConfig || { players: [{ name: 'Tim', ai: false, persona: 'random' }, { name: '', ai: true, persona: 'random' }, { name: '', ai: true, persona: 'random' }], deckMode: 'basic60', boostMode: 'per' };
   openModal('New game', `<form id="setupForm" class="setup" onsubmit="return false">
     <fieldset><legend>Players (2–6)</legend><div id="prows">${(c.seats || c.players).map(p => setupRow(p.name, p.ai, p.persona || 'random')).join('')}</div>
@@ -65,7 +72,6 @@ function openSetup() {
       <label class="opt">Seed <input class="inp" id="optSeed" inputmode="numeric" placeholder="random" value="${c.seed ?? ''}"></label></fieldset>
     <div class="row"><button class="btn primary" type="button" data-act="start">Deal the cards</button></div></form>`);
   syncSetup();
-  campSetupEntry();
 }
 function readSetupAndStart() {
   const players = [...document.querySelectorAll('.prow')].map((r, i) => { const ai = r.querySelector('.pwho').value === 'a', persona = r.querySelector('.psel').value;
@@ -108,7 +114,16 @@ function rollTable(cfg) {
   while (c < comps.length) players.push(comps[c++]);
   return { ...cfg, seats, players };
 }
+// every new game: the table, then the saved-game recording and the tutorial's bookkeeping
 function startGame(cfg) {
+  if (UI.menuHold) { UI.menuHold = null; UI.paused = false; }   // the old game is replaced, not resumed
+  clearTimeout(UI.timer);
+  tutBeforeStart(cfg);
+  startTableGame(cfg);
+  if (!RESUME.replaying) resumeRecordStart(cfg);
+  tutAfterStart(cfg);
+}
+function startTableGame(cfg) {
   // a Campaign match: the Rink chosen in the Campaign becomes the active one
   CAMP.active = CAMP.pending; CAMP.pending = null; CAMP.lastResult = null;
   const keep = UI.lastConfig;

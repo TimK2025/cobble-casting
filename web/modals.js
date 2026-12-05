@@ -1,5 +1,10 @@
 // ----- modals ----------------------------------------------------------------------
 function openModal(title, html) {
+  html = tutModalIcons(title, html);
+  showModal(title, html);
+  tutIconizeModal();
+}
+function showModal(title, html) {
   $('#modal').innerHTML = `<div class="sheet" role="dialog" aria-label="${esc(title)}"><div class="sheet-head"><h2>${esc(title)}</h2><button class="btn ghost" data-act="close" aria-label="Close">Close</button></div><div class="sheet-body">${html}</div></div>`;
   $('#modal').hidden = false;
 }
@@ -92,6 +97,7 @@ async function firstWinFx(req, my) {
 function cpOn() { return UI.settings.checkpoints && UI.game && humans().length > 0; }
 function cpDone() { const w = UI.cpWait; UI.cpWait = null; document.querySelectorAll('.cp-bar, .cp-inline').forEach(el => el.remove()); if (w) w(); }
 function checkpoint(title, sub, host) {
+  if (RESUME.replaying) return Promise.resolve();   // no pauses while a saved game replays
   cpDone();
   return new Promise(res => {
     UI.cpWait = res;
@@ -303,10 +309,12 @@ function stageFit() {
   }
   drawPath(); placeBall(true);
 }
-// after every step: keep the table in view, and let the Campaign record what happened
+// after every step: keep the table in view, let the Campaign record what happened, forget a finished saved game, and let the tutorial speak
 function follow() {
   followTable();
   try { campObserve(); } catch (e) { console.error('Campaign record', e); }
+  if (UI.game && UI.game.over && RESUME.rec && !RESUME.replaying) resumeClear();   // a finished game has nothing to resume
+  try { tutCheck(); } catch (e) { console.error('Tutorial', e); }
 }
 function followTable() {
   const g = UI.game, req = UI.pending, body = document.body;
@@ -368,6 +376,7 @@ function drawFx(src, handsBefore) {
 // before the first Rally: each human player sees their persona and clicks through
 // before the first Serve: each human looks over their opening hand at full size, then clicks Ready
 async function handReview(req) {
+  if (RESUME.replaying) return;
   const g = UI.game, hs = g.players.filter(p => !p.ai), many = hs.length > 1 && UI.settings.privacy;
   const rally = (req && req.rally) || 1, server = req && req.server != null ? req.server : g.firstServer;
   const coll = g.players.map(q => `${esc(q.name)} ${q.coll.length}`).join(' · ');
@@ -386,6 +395,7 @@ async function handReview(req) {
 }
 // "Meet the players" (Tim, 2026-11-27): every game opens on the whole table — each seat, its character and ability, in play order
 async function personaIntro() {
+  if (RESUME.replaying) return;
   const g = UI.game; if (!g) return;
   const tut = typeof TUT !== 'undefined' && TUT.active;
   const deckName = { tutorial: 'the practice deck', training: 'the Training deck', standard: 'the Standard deck', basic60: 'the Basic deck', pool: 'every card', rink: 'this Rink\'s pool' }[g.opts.deckMode] || 'a shared deck';
@@ -410,7 +420,13 @@ async function personaIntro() {
   });
   $('#modal').hidden = true;
 }
+// Close: a tutorial tip goes back to the game it paused
 function closeModal() {
+  const r = tutTipResume();
+  hideModal();
+  if (r) r();
+}
+function hideModal() {
   if (UI.personaWait) { const r = UI.personaWait; UI.personaWait = null; $('#modal').hidden = true; r(); return; } if (!UI.game && !$('#modal').hidden && $('#modal').querySelector('#setupForm')) return; $('#modal').hidden = true; }
 
 function openRules() { openRulesBase(); addBankRules(); }

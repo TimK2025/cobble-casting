@@ -39,6 +39,10 @@ function bsOutcome(r, lead = '') {
   return pow + out + unb;
 }
 function renderBuildSheet() {
+  renderBuildSheetCore();
+  tutIconAll('#buildSheet');   // its headings and hints; the cards keep their own icons
+}
+function renderBuildSheetCore() {
   const body = document.body;
   let el = document.getElementById('buildSheet');
   if (!bsOn()) { if (el) el.remove(); body.classList.remove('buildsheet', 'bs-peek'); UI.bsOpen = null; return; }

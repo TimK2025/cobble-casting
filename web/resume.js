@@ -22,28 +22,12 @@ function resumeClear() {
   RESUME.rec = null; clearTimeout(RESUME.timer);
   if (CAMP.save) { CAMP.save.ipCleared = Date.now(); delete CAMP.save.inProgress; campStore(); }
 }
-// record every decision you make (and a Puck flung at a player)
-const resumeAnswer0 = answerCurrent;
-answerCurrent = function (a) {
-  if (UI.pending && RESUME.rec && !RESUME.replaying && !UI.game.players[UI.pending.player].ai) { RESUME.rec.answers.push(JSON.parse(JSON.stringify(a))); resumeSave(); }
-  return resumeAnswer0(a);
-};
-const resumeFlung0 = flungTarget;
-flungTarget = function (req) {
-  const t = resumeFlung0(req);
-  if (t != null && RESUME.rec && !RESUME.replaying) { RESUME.rec.answers.push(t); resumeSave(); }
-  return t;
-};
-// no intros, hand reviews or pauses while replaying
-const resumeCP0 = checkpoint, resumeHR0 = handReview, resumePI0 = personaIntro;
-checkpoint = function (...a) { return RESUME.replaying ? Promise.resolve() : resumeCP0(...a); };
-handReview = function (...a) { return RESUME.replaying ? Promise.resolve() : resumeHR0(...a); };
-personaIntro = function () { return RESUME.replaying ? Promise.resolve() : resumePI0(); };
-// start recording each new game; forget the save when the game ends
-const resumeStart0 = startGame;
-startGame = function (cfg) { resumeStart0(cfg); if (!RESUME.replaying) resumeRecordStart(cfg); };
-const resumeFollow0 = follow;
-follow = function () { resumeFollow0(); if (UI.game && UI.game.over && RESUME.rec && !RESUME.replaying) resumeClear(); };
+// record every decision you make (and a Puck flung at a player); called from answerCurrent and flungTarget
+function resumeRecordAnswer(a, flung) {
+  if (!RESUME.rec || RESUME.replaying) return;
+  if (!flung && !(UI.pending && !UI.game.players[UI.pending.player].ai)) return;
+  RESUME.rec.answers.push(flung ? a : JSON.parse(JSON.stringify(a))); resumeSave();
+}
 async function resumeGame() {
   await campLoad(); const s = await campRefresh(), ip = s && s.inProgress;
   if (!ip) { flash('There is no saved game.'); return; }
@@ -62,7 +46,7 @@ async function resumeGame() {
     while (queue.length && Date.now() < until) {
       await new Promise(r => setTimeout(r, 0));
       if (UI.game.over) break;
-      if (UI.pending && !UI.busy && !UI.game.players[UI.pending.player].ai) { const a = queue.shift(); RESUME.rec.answers.push(a); resumeAnswer0(a); }
+      if (UI.pending && !UI.busy && !UI.game.players[UI.pending.player].ai) { const a = queue.shift(); RESUME.rec.answers.push(a); answerCurrent(a); }
     }
     if (queue.length) console.warn('Resume: replay stopped early', queue.length);
   } catch (e) { console.error('Resume failed', e); }
@@ -93,14 +77,11 @@ function resumeRefreshSetup() {
   const d = document.createElement('div'); d.id = 'resumeEntry'; d.innerHTML = resumeEntryHTML(s);
   f.insertBefore(d, f.firstChild);
 }
-const resumeOpenSetup0 = openSetup;
-openSetup = function () { resumeOpenSetup0(); resumeRefreshSetup(); campLoad().then(campRefresh).then(resumeRefreshSetup); };
-const resumeOpenCampaign0 = openCampaign;
-openCampaign = async function (focus) {
-  await resumeOpenCampaign0(focus);
+// Resume game at the top of the Campaign screen
+function resumeCampaignEntry() {
   const body = document.querySelector('#modal .sheet-body .camp');
   if (body && CAMP.save && CAMP.save.inProgress) body.insertAdjacentHTML('afterbegin', resumeEntryHTML(CAMP.save));
-};
+}
 
 // Coach Hollis's portrait (Tim, 2026-11-26: give Hollis a face). An original drawing: the Saltmarket Club's coach —
 // weathered, grey-cropped hair, a pencil behind one ear (Hollis writes newcomers' persona cards), a coach's whistle on a cord.

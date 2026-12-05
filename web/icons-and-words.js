@@ -147,10 +147,10 @@ function tutIconize(root, known = tutKnown(), prose = false) {
     t.parentNode.replaceChild(frag, t);
   });
 }
-const tutGameOn = () => TUT.active && UI.game && UI.game === TUT.game && !UI.game.over;
+function tutGameOn() { return TUT.active && UI.game && UI.game === TUT.game && !UI.game.over; }
 // the tutorial's screens and tips, and anything that opens while the practice game is on
-const modesOpenModal0 = openModal;
-openModal = function (title, html) {
+// (called from openModal) a strip of the icons a tutorial screen or tip brings in
+function tutModalIcons(title, html) {
   try {
     let id = null; TUT.inIntro = /^Tutorial · /.test(title);
     if (TUT.inIntro) { const pages = TUT_SETS[TUT.pageSet || 'intro'](); TUT.introAt = pages.findIndex(([t]) => t === title.slice(11)); if (TUT.introAt === 0 && (TUT.pageSet || 'intro') === 'intro') TUT.shown = new Set(); id = 'intro:' + title.slice(11); }
@@ -158,20 +158,15 @@ openModal = function (title, html) {
     const strip = id ? tutNewIcons(id) : '';
     if (strip) { const at = html.lastIndexOf('<div class="row">'); html = at >= 0 ? html.slice(0, at) + strip + html.slice(at) : html + strip; }
   } catch (e) { console.error('Tutorial icons', e); }
-  modesOpenModal0(title, html);
+  return html;
+}
+// (called from openModal) icons beside the words in the tutorial's screens, and in anything that opens while the practice game is on
+function tutIconizeModal() {
   const body = $('#modal .sheet-body');
   if (body && (tutGameOn() || body.querySelector('.tut, .tut-done, .mp-coach'))) { try { tutIconize(body, undefined, true); } catch (e) { console.error('Tutorial icons', e); } }
-};
-const modesCoach0 = coachPanel;
-coachPanel = function (title, html) { try { html += tutNewIcons([...TUT.seen].pop()); } catch (e) {} modesCoach0(title, html); try { tutIconize(document.querySelector('#coachPanel .tut'), undefined, true); } catch (e) {} };
-// the play-by-play and the prompt, while the practice game is on
-const modesNow0 = renderNow, modesPrompt0 = renderPrompt;
-const tutIconAll = sel => { if (!tutGameOn()) return; try { const k = tutKnown(); document.querySelectorAll(sel).forEach(el => tutIconize(el, k)); } catch (e) { console.error('Tutorial icons', e); } };
-renderNow = function (...a) { const r = modesNow0(...a); tutIconAll('#now .now-text, #stageNow .now-text'); return r; };
-renderPrompt = function (...a) { const r = modesPrompt0(...a); tutIconAll('#decide h3, #decide p, #decide .muted, #decide label, #decide .waiting'); return r; };
-// the phone's Cobble sheet (its headings and hints; the cards themselves keep their own icons)
-const modesBS0 = renderBuildSheet;
-renderBuildSheet = function (...a) { const r = modesBS0(...a); tutIconAll('#buildSheet'); return r; };
+}
+// (called from renderNow, renderPrompt and renderBuildSheet) the play-by-play, the prompt and the phone's Cobble sheet, while the practice game is on
+function tutIconAll(sel) { if (!tutGameOn()) return; try { const k = tutKnown(); document.querySelectorAll(sel).forEach(el => tutIconize(el, k)); } catch (e) { console.error('Tutorial icons', e); } }
 
 
 

@@ -952,7 +952,7 @@ function renderArena() {
   arena.innerHTML = `${pongSide}<div class="vs" title="${colliding ? 'The Cobs Collide: only now is the other Cob the Collider' : facing ? 'The Puck and the Block face each other: Against applies; they have not Collided yet' : ''}">${vs}</div>${blockSide}`;
 }
 
-function overHTML() { return campOverHTML(overCoreHTML()); }
+function overHTML() { return tutOverHTML(campOverHTML(overCoreHTML())); }
 function overCoreHTML() {
   const g = UI.game;
   const rows = g.scores.slice().sort((a, b) => b.score - a.score).map(s => {
@@ -1017,6 +1017,10 @@ function cobInfo(req) {
 }
 
 function renderPrompt() {
+  renderDecide();
+  tutIconAll('#decide h3, #decide p, #decide .muted, #decide label, #decide .waiting');
+}
+function renderDecide() {
   const g = UI.game, req = UI.pending, el = $('#decide');
   if (g.over) { el.innerHTML = ''; el.hidden = true; return; }
   el.hidden = false;
@@ -1438,6 +1442,10 @@ document.addEventListener('toggle', ev => {
 function currentLine() { const g = UI.game; return g && g.log.length ? g.log[g.log.length - 1] : null; }
 function lineMentions(line, name) { return !!line && new RegExp('(^|[^\\w])' + name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?![\\w])').test(line.text); }
 function renderNow() {
+  renderNowBar();
+  tutIconAll('#now .now-text, #stageNow .now-text');
+}
+function renderNowBar() {
   const l = currentLine(), el = $('#now');
   if (!l) { el.innerHTML = ''; return; }
   el.className = 'nowbar k-' + l.kind;

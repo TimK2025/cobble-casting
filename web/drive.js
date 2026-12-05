@@ -83,7 +83,7 @@ function crash(e) {
   UI.busy = false; render();
 }
 
-function answerCurrent(a) { if (!UI.pending) return; advance(a); }
+function answerCurrent(a) { resumeRecordAnswer(a); if (!UI.pending) return; advance(a); }
 // drawing rule (2026-11-21): 'receive' = Receiving opens with the no-hand check, then Draw 1; Cobs need 2+ cards
 function drawRuleOf(c) { return (c && c.drawRule) || (c && c.draw1 === false ? 'none' : c && c.draw1 === true && !c.drawRule ? 'modified' : 'receive'); }
 function drawRuleOpts(r) { return r === 'receive' ? { redrawMods: false, receiveDraw: 'top', minCob: 2 } : { redrawMods: r === 'modified' ? 'hand1' : false }; }
@@ -93,6 +93,11 @@ function minCobShort(g, ans, req) {
 }
 // after a Puck is flung at a player, its Serve target is already chosen
 function flungTarget(req) {
+  const t = flingChoice(req);
+  if (t != null) resumeRecordAnswer(t, true);
+  return t;
+}
+function flingChoice(req) {
   const f = UI.flingTarget;
   if (!f || req.type !== 'target' || req.player !== f.pid || !req.options.includes(f.to)) return null;
   UI.flingTarget = null; return f.to;

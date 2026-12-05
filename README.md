@@ -49,15 +49,16 @@ page byte for byte, and nothing in the code has changed yet. What the guide asks
 - **The engine contract.** The engine is already a generator that yields decisions and takes answers, which is most
   of it. Still to do: a `view(state, seat)` that hides what a seat can't see, choices listed with ids in every request,
   events as data instead of log sentences, and `preview` for forecasts.
-- **Wrappers.** The Bank's are gone (2026-12-05): its rules are in the `Game` methods, `calc` and `isActive`, its
-  choices in `AI`, its display in `render`, `seatHTML`, `renderHand`, `constructInfo` and `openRules`. The Campaign's are
-  gone too: `startGame`, `follow`, `overHTML`, `openSetup` and `campLoad` call its parts directly. Mid-game saving,
-  the home screen and the tutorial files still wrap functions from earlier files (`startGame = function …`,
-  `openModal = function …`). Each one is to be folded into the function it changes.
+- **Wrappers.** All gone (2026-12-05). The Bank's rules are in the `Game` methods, `calc` and `isActive`, its choices
+  in `AI`, its display in `render`, `seatHTML`, `renderHand`, `constructInfo` and `openRules`. The Campaign, mid-game
+  saving, the home screen and the tutorial are called directly from the functions they change: `startGame`, `follow`,
+  `overHTML`, `openSetup`, `openCampaign`, `openModal`, `closeModal`, `answerCurrent`, `flungTarget`, `checkpoint`,
+  `handReview`, `personaIntro`, `coachPanel`, `renderNow`, `renderPrompt` and `renderBuildSheet`. No file reassigns a
+  function from an earlier file.
 - **Leaks across the line.** Game rules set by the table (`web/drive.js` `drawRuleOpts`, `web/setup.js` `startGame`
   calling `setMonoTraining` and `setBankCards`); the engine asks the computer players for a Cob when a Replay has none
   (`engine/game.js` calls `AI.construct`).
-- **Modules.** Files share one global scope. Once the wrappers are gone they become ES modules with imports that only
+- **Modules.** Files share one global scope. Now that the wrappers are gone they can become ES modules with imports that only
   point down: front ends → helpers (AI, narration) → engine → cards.
 - **The audio mode.** The Audio Table becomes a voice mode of this same front end, and the voice server builds from
   `engine/`, `cards/` and `ai/` instead of a copied `game.js`.
