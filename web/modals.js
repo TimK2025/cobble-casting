@@ -303,7 +303,12 @@ function stageFit() {
   }
   drawPath(); placeBall(true);
 }
+// after every step: keep the table in view, and let the Campaign record what happened
 function follow() {
+  followTable();
+  try { campObserve(); } catch (e) { console.error('Campaign record', e); }
+}
+function followTable() {
   const g = UI.game, req = UI.pending, body = document.body;
   clockCheck();
   renderBuildSheet();

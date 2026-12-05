@@ -50,8 +50,9 @@ page byte for byte, and nothing in the code has changed yet. What the guide asks
   of it. Still to do: a `view(state, seat)` that hides what a seat can't see, choices listed with ids in every request,
   events as data instead of log sentences, and `preview` for forecasts.
 - **Wrappers.** The Bank's are gone (2026-12-05): its rules are in the `Game` methods, `calc` and `isActive`, its
-  choices in `AI`, its display in `render`, `seatHTML`, `renderHand`, `constructInfo` and `openRules`. The Campaign,
-  mid-game saving and tutorial files still wrap functions from earlier files (`startGame = function …`,
+  choices in `AI`, its display in `render`, `seatHTML`, `renderHand`, `constructInfo` and `openRules`. The Campaign's are
+  gone too: `startGame`, `follow`, `overHTML`, `openSetup` and `campLoad` call its parts directly. Mid-game saving,
+  the home screen and the tutorial files still wrap functions from earlier files (`startGame = function …`,
   `openModal = function …`). Each one is to be folded into the function it changes.
 - **Leaks across the line.** Game rules set by the table (`web/drive.js` `drawRuleOpts`, `web/setup.js` `startGame`
   calling `setMonoTraining` and `setBankCards`); the engine asks the computer players for a Cob when a Replay has none

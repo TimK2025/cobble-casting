@@ -65,6 +65,7 @@ function openSetup() {
       <label class="opt">Seed <input class="inp" id="optSeed" inputmode="numeric" placeholder="random" value="${c.seed ?? ''}"></label></fieldset>
     <div class="row"><button class="btn primary" type="button" data-act="start">Deal the cards</button></div></form>`);
   syncSetup();
+  campSetupEntry();
 }
 function readSetupAndStart() {
   const players = [...document.querySelectorAll('.prow')].map((r, i) => { const ai = r.querySelector('.pwho').value === 'a', persona = r.querySelector('.psel').value;
@@ -108,6 +109,9 @@ function rollTable(cfg) {
   return { ...cfg, seats, players };
 }
 function startGame(cfg) {
+  // a Campaign match: the Rink chosen in the Campaign becomes the active one
+  CAMP.active = CAMP.pending; CAMP.pending = null; CAMP.lastResult = null;
+  const keep = UI.lastConfig;
   UI.lastConfig = cfg;
   setMonoTraining(cfg.monoT1 ?? true);
   setBankCards(!!cfg.bank);
@@ -128,6 +132,8 @@ function startGame(cfg) {
   $('#seedN').textContent = seed;
   { const rn = document.getElementById('rinkN'); if (rn) { const r = RINKS[UI.settings.rink]; const changed = JSON.stringify(UI.settings.help) !== JSON.stringify(r.help); rn.textContent = r.label + (changed ? ' + accommodations' : ''); } }
   advance();
+  if (CAMP.active) { UI.lastConfig = keep; try { localStorage.setItem('cc-last-setup', JSON.stringify(keep)); } catch (e) {} }   // a Campaign match doesn't overwrite your quick-game setup
+  CAMP.rec = CAMP.active ? { g: UI.game, per: {}, seen: 0, rallies: 0, tablePow: 0, tablePucks: 0, done: false } : null;
 }
 
 window.addEventListener('DOMContentLoaded', () => {

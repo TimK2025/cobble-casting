@@ -77,7 +77,5 @@ document.addEventListener('click', ev => {
   else CATO[k] = t.dataset.v;
   $('#modal .sheet-body').innerHTML = catoStep(CATO);
 });
-// register a saved persona as soon as the Campaign loads, and again before each Campaign match
-const campLoad0 = campLoad;
-campLoad = async function () { const s = await campLoad0(); if (s && s.myPersona) campRegisterPersona(s.myPersona); return s; };
+
 

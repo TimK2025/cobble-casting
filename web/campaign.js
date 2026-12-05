@@ -54,7 +54,13 @@ function campBlank() {
   const last = UI.lastConfig && UI.lastConfig.players && UI.lastConfig.players.find(p => !p.ai);
   return { v: 1, name: (last && last.name) || 'You', persona: 'random', created: Date.now(), rinks: {}, unlocked: 0, champion: false, rep: {}, opponents: {}, history: [] };
 }
+// load the Campaign save (once); a saved persona of your own is registered each time
 async function campLoad() {
+  const s = await campLoadSave();
+  if (s && s.myPersona) campRegisterPersona(s.myPersona);
+  return s;
+}
+async function campLoadSave() {
   if (CAMP.save) return CAMP.save;
   if (CAMP.loading) return CAMP.loading;
   CAMP.loading = (async () => {
@@ -305,36 +311,24 @@ function campPlay(rinkId) {
   startGame({ players, aiLevel: r.ai, deckMode: r.pool ? 'rink' : r.deck, rinkPool: r.pool || null, boostMode: 'per', rink: r.rink, clock: r.clock, fling: true, monoT1: true, drawRule: 'receive', defl: 'half' });
 }
 
-// ── hooks into the playtest ──
-const campStartGame0 = startGame;
-startGame = function (cfg) {
-  CAMP.active = CAMP.pending; CAMP.pending = null; CAMP.lastResult = null;
-  const keep = UI.lastConfig;
-  campStartGame0(cfg);
-  if (CAMP.active) { UI.lastConfig = keep; try { localStorage.setItem('cc-last-setup', JSON.stringify(keep)); } catch (e) {} }   // a Campaign match doesn't overwrite your quick-game setup
-  CAMP.rec = CAMP.active ? { g: UI.game, per: {}, seen: 0, rallies: 0, tablePow: 0, tablePucks: 0, done: false } : null;
-};
-const campFollow0 = follow;
-follow = function () { campFollow0(); try { campObserve(); } catch (e) { console.error('Campaign record', e); } };
-const campOverHTML0 = overHTML;
-overHTML = function () {
-  const base = campOverHTML0();
+// ── the Campaign's parts of the table (called from startGame, follow, overHTML and openSetup) ──
+// the game-over panel in a Campaign match: the Rink's tally, and buttons to play here again or go back to the Campaign
+function campOverHTML(base) {
   if (!CAMP.active) return base;
   const r = CAMP_RINKS.find(x => x.id === CAMP.active), s = CAMP.save, st = s && s.rinks[r.id], lr = CAMP.lastResult;
   const line = `<div class="camp-result"><b>${esc(r.name)}</b> · ${st ? `${st.won} of ${r.need} wins` : ''}${lr && lr.moved ? ` · <b class="camp-w">${esc(lr.moved)}</b>` : ''}</div>`;
   return base.replace(/<div class="row"><button class="btn primary" data-act="again">Play again<\/button><button class="btn" data-act="setup">Change setup<\/button><\/div>/,
     `${line}<div class="row"><button class="btn primary" data-act="campagain">Play again here</button><button class="btn" data-act="campaign">Campaign</button></div>`);
-};
-const campOpenSetup0 = openSetup;
-openSetup = function () {
-  campOpenSetup0();
+}
+// the New game screen's way into the Campaign
+function campSetupEntry() {
   const f = document.getElementById('setupForm');
   if (f && !document.getElementById('campEntry')) {
     const d = document.createElement('div'); d.id = 'campEntry'; d.className = 'camp-entry';
     d.innerHTML = '<button class="btn primary" type="button" data-act="campaign">Campaign</button><span class="muted">Climb from club Rinks to the City Rink. Your progress and Reputation are saved.</span>';
     f.insertBefore(d, f.firstChild);
   }
-};
+}
 document.addEventListener('click', ev => {
   const t = ev.target.closest('[data-act]'); if (!t) return;
   const act = t.dataset.act;

@@ -952,7 +952,8 @@ function renderArena() {
   arena.innerHTML = `${pongSide}<div class="vs" title="${colliding ? 'The Cobs Collide: only now is the other Cob the Collider' : facing ? 'The Puck and the Block face each other: Against applies; they have not Collided yet' : ''}">${vs}</div>${blockSide}`;
 }
 
-function overHTML() {
+function overHTML() { return campOverHTML(overCoreHTML()); }
+function overCoreHTML() {
   const g = UI.game;
   const rows = g.scores.slice().sort((a, b) => b.score - a.score).map(s => {
     const p = g.players[s.id];
