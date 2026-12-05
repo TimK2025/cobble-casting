@@ -8,11 +8,14 @@
  "engine/power.js",
  "engine/personas.js",
  "engine/game.js",
+ "cards/bank-cards.js",
+ "engine/bank.js",
  "ai/basic.js",
  "ai/smart.js",
  "web/table.js",
  "web/drive.js",
  "web/modals.js",
+ "web/bank.js",
  "web/setup.js",
  "web/phone-build.js",
  "web/campaign.js",
@@ -20,8 +23,5 @@
  "web/resume.js",
  "web/modes-home.js",
  "web/tutorial.js",
- "web/icons-and-words.js",
- "bank/engine.js",
- "bank/ai.js",
- "bank/table.js"
+ "web/icons-and-words.js"
 ]

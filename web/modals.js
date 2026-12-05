@@ -408,7 +408,8 @@ async function personaIntro() {
 function closeModal() {
   if (UI.personaWait) { const r = UI.personaWait; UI.personaWait = null; $('#modal').hidden = true; r(); return; } if (!UI.game && !$('#modal').hidden && $('#modal').querySelector('#setupForm')) return; $('#modal').hidden = true; }
 
-function openRules() {
+function openRules() { openRulesBase(); addBankRules(); }
+function openRulesBase() {
   openModal('Rules reference', `
     <div class="rules">
       <section><h3>A Rally</h3><p>The Server draws a card, Cobbles a Cob as the Puck, and directs it at another player. ${(UI.game ? UI.game.opts.receiveDraw === 'top' : drawRuleOf(UI.lastConfig) === 'receive') ? 'Every Cob needs at least 2 cards; a Server holding fewer draws up to 2. ' : (UI.game ? UI.game.opts.redrawMods === 'hand1' : drawRuleOf(UI.lastConfig) === 'modified') ? 'Whenever you finish Cobbling a Cob with any Strengthen, Enhance or Boost, draw 1 (before its On-Play Effects). ' : ''}The Receiver goes through three beats: Incoming, React and Resolve. When someone Takes the Hit with a Puck above 0 Power, every other player Collects a card from their hand, everyone draws back to 5, and the player who was hit Serves next. The game ends after a Rally in which someone has Collected one more card than there are players (3 in a 2-player game, 4 with 3 players, and so on); the highest total Base Power wins.</p></section>

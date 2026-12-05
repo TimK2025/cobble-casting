@@ -3,7 +3,7 @@
 Full rules: the Coding Design Guide, https://claude.ai/artifact/HEcnuSCc5F6MyqsbM15DDy. The ones to keep in mind on every change:
 
 1. **The engine knows nothing about screens or speech.** No DOM, no timers, no sound, no text formatted for one front
-   end in `cards/`, `engine/`, `ai/`, `bank/engine.js` or `bank/ai.js`. The voice front ends depend on this.
+   end in `cards/`, `engine/` or `ai/`. The voice front ends depend on this.
 2. **One engine, never copied.** Every front end (visual table, voice mode, voice server, sims) builds from these files.
 3. **The engine says what can be done.** Front ends offer only the choices a request lists.
 4. **All game state is visible.** Anything shown can be drawn from the current state; nothing needs remembering.

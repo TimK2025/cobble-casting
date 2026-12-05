@@ -73,6 +73,8 @@ function effectDefOf(card, oppV) {
   return card.def;
 }
 function isActive(e, role, phase) {
+  // Role: in the Bank only Bank-marked lines work; Bank lines work nowhere else (unmarked = Puck or Block)
+  if (role === 'bank') return e.w === 'K' || e.w === 'KT' || (e.w === 'KC' && phase >= PH.COLLIDE);
   let w = e.w;
   if (e.br) {
     if (role !== 'pong') return false;
@@ -122,7 +124,9 @@ function makeView(cr, els, power, oppV) {
   };
 }
 
-function calc(game, cr, oppV, phase) {
+// A Cob's Power and Effects. calcCob works the Cob out from its own cards; calc (below) adds what the table
+// around it contributes: a player's Banked cards, and the Bank's own rule that a blind card has no Power.
+function calcCob(game, cr, oppV, phase) {
   const effs = activeEffects(cr, phase, oppV);
   const coreEls = cr.core ? countComp(compOf(cr.core, oppV)) : {};
   const strEls = countComp(cr.str.flatMap(c => compOf(c, oppV)));
@@ -243,6 +247,27 @@ function calc(game, cr, oppV, phase) {
   };
 }
 
+function calc(game, cr, oppV, phase) {
+  // a blind (face-down) Banked card has no Power and no Effects (Tim, 2026-12-02)
+  if (cr && cr.role === 'bank' && isBlind(cr)) {
+    cr.core.faceDown = true;
+    try { const r = calcCob(game, cr, oppV, phase); r.power = 0; r.els = {}; r.parts = []; r.effs = []; r.view = makeView(cr, r.els, 0, oppV); return r; }
+    finally { cr.core.faceDown = false; }
+  }
+  const r = calcCob(game, cr, oppV, phase);
+  const add = [];
+  for (const [c, e] of bankBuffs(game, cr)) add.push([c.def.name + ' (Banked)', c.def.id, e.n]);
+  // Ogre: +1 Raw Power for each card in your Bank (reads the table, so no memory)
+  if (game && game.players && cr && cr.owner != null && ['pong', 'block'].includes(cr.role)) {
+    const p = game.players[cr.owner];
+    if (p && p.bank) for (const c of visibleCards(cr)) for (const e of (EFFECTS[c.def.id] || [])) if (e.k === 'perBank' && isActive(e, cr.role, phase) && p.bank.length) add.push([c.def.name, c.def.id, e.n * p.bank.length]);
+  }
+  if (add.length) {
+    let n = 0; for (const [name, id, amt] of add) { n += amt; r.parts.push({ name, id, amt, gains: { power: amt } }); }
+    r.power += n; r.els = { ...r.els, power: (r.els.power || 0) + n }; r.view = makeView(cr, r.els, r.power, oppV);
+  }
+  return r;
+}
 function calcPair(game, pong, block, phase) {
   let p = calc(game, pong, null, phase), b = calc(game, block, null, phase);
   for (let i = 0; i < 3; i++) {

@@ -1,0 +1,18 @@
+.ix-ctx-always-bank{background-image:url({{asset:image/webp:assets/img/ix-ctx-always-bank.webp}})}
+.ix-ctx-triggered-bank{background-image:url({{asset:image/webp:assets/img/ix-ctx-triggered-bank.webp}})}
+.ix-bank{background-image:url({{asset:image/webp:assets/img/ix-bank.webp}})}
+.ix-ctx-collide-bank{background-image:url({{asset:image/webp:assets/img/ix-ctx-collide-bank.webp}})}
+.seat .kitrow{font-size:10.5px;color:var(--ink-dim)}.seat .kitrow b{color:var(--ink)}.seat .kitrow.spent b{text-decoration:line-through;opacity:.6}
+#arenaBank{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:4;display:flex;align-items:center;gap:4px;padding:3px 8px;border-radius:10px;background:rgba(24,15,9,.82);border:1px solid rgba(255,215,160,.3);font-size:11px;color:var(--ink-dim)}
+#arenaBank .ic{width:calc(var(--ar,1)*16px);height:16px}
+#arenaBank .bchip{display:inline-flex;gap:3px;padding:1px 6px;border:1px solid var(--felt-3);border-radius:8px;background:var(--felt-2);color:var(--ink)}#arenaBank .bchip b{color:var(--gild)}#arenaBank .bchip.pickable{border-color:var(--gild);box-shadow:0 0 0 2px color-mix(in srgb,var(--gild) 45%,transparent);cursor:pointer}
+.tabletop .seat.hasbank{height:auto;min-height:124px;overflow:visible}
+.seat .bankrow{display:flex;flex-wrap:wrap;align-items:center;gap:3px 4px;margin-top:2px;font-size:11px;line-height:1.3;color:var(--ink-dim)}
+.seat .bankrow .ic{width:calc(var(--ar,1)*16px);height:16px;vertical-align:-3px}
+.seat .bchip{display:inline-flex;align-items:center;gap:3px;padding:1px 6px;border:1px solid var(--felt-3);border-radius:8px;background:var(--felt-2);color:var(--ink)}
+.seat .bchip b{color:var(--gild)}
+.seat .bchip.blind{border-style:dashed;background:repeating-linear-gradient(45deg,var(--felt-2),var(--felt-2) 4px,var(--felt-3) 4px,var(--felt-3) 8px)}
+.seat .bchip.pickable{border-color:var(--gild);box-shadow:0 0 0 2px color-mix(in srgb,var(--gild) 45%,transparent);cursor:pointer}
+.card.banked,.bs-card.banked{outline:2px dashed var(--gild);outline-offset:2px}
+.card.banked::after{content:'Bank';position:absolute;top:-9px;left:50%;transform:translateX(-50%);background:var(--gild);color:#2a2116;font:700 10px/1.4 var(--f-ui);padding:0 6px;border-radius:6px;z-index:3}
+.btn .ic.bank-in{width:calc(var(--ar,1)*16px);height:16px;vertical-align:-3px}

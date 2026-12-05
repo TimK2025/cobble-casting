@@ -39,9 +39,24 @@ class Game {
       left = left.filter(x => x !== id);
       yield* this.firePersona(pid, id, ctx);
     }
+    // Persona → (Kit) → Bank: a player's Banked On Receive lines come after their persona's
+    if (this.opts.bank && hook === 'receiving') yield* this.bankHooks(pid, 'receiving');
   }
   *firePersona(pid, id, ctx) {
     const P = PERSONAS[id], who = this.pname(pid);
+    if (P && P.bankKind === 'saver') {
+      if (!this.players[pid].hand.length || bankRoom(this, pid) <= 0) return;
+      const yes = yield* this.choose(pid, `${P.name}: On Rally Start, Bank a card from your hand?`, [{ label: 'Yes', value: true }, { label: 'No', value: false }], 'optional:saver');
+      if (yes) yield* this.bankDeposit(pid, P.name, 'bank');
+      return;
+    }
+    if (P && P.bankKind === 'investor') {
+      if (this.players[pid].bank.length < 3) return;
+      const got = this.draw(pid, 1); if (got) yield { type: 'tick', label: 'deal', pid };
+      yield* this.note(`${P.name} (${this.pname(pid)}): the Bank holds ${this.players[pid].bank.length} — ${got ? 'Draws 1' : 'nothing left to Draw'}.`, 'info', { t: 'persona', pid });
+      return;
+    }
+    if (P && P.bankKind) return;   // Ysolde and Carrick are Always: they work in calc and in the bank shot
     if (P && P.custom) {   // a player's own persona: Place from the deck when Cobbling, or Replace when Receiving
       const e = P.eff;
       if (e.kind === 'place') {
@@ -207,7 +222,16 @@ class Game {
     return got;
   }
   drawTo(pid, n) { const h = this.players[pid].hand; return this.draw(pid, Math.max(0, n - h.length)); }
-  toDiscard(cards) { for (const c of cards) { if (!c) continue; c.faceDown = false; c.playDone = false; this.discard.push(c); } }
+  toDiscard(cards) {
+    for (const c of cards || []) {
+      // Skeleton (Bank games): a card marked to be Banked instead goes to its owner's Bank, if there's room
+      if (c && c.bankSaveTo != null) {
+        const to = c.bankSaveTo; delete c.bankSaveTo;
+        if (bankPut(this, to, c)) { this.stats.bankSaved = (this.stats.bankSaved || 0) + 1; this.say(`${c.def.name} is Destroyed — and Banked instead.`, 'info'); continue; }
+      }
+      if (!c) continue; c.faceDown = false; c.playDone = false; this.discard.push(c);
+    }
+  }
   discardCreation(cr) { if (cr) this.toDiscard(cardsOf(cr)); }
   pull(n, src) {
     const out = [];
@@ -227,7 +251,7 @@ class Game {
     let n = this.deck.length + this.discard.length + this.pulled.length;
     for (const p of this.players) n += p.hand.length + p.coll.length;
     n += cardsOf(this.pong && this.pong.cr).length + cardsOf(this.block).length;
-    return n;
+    return n + this.bankCount();
   }
 
   // -- generic requests
@@ -235,6 +259,26 @@ class Game {
   *tick(label) { yield { type: 'tick', label }; }
 
   *chooseTarget(pid, reason, exclude = [pid]) {
+    // directing a Puck (serve, rollover, Redirect) in a Bank game: other players' Banked cards and the Arena's are
+    // targets too, never your own (bank-shot codes: see engine/bank.js)
+    if (this.opts.bank && this.pong && ['serve', 'newPong', 'redirect'].includes(reason)) {
+      this.pong.bankCob = null; this.pong.bankOwner = null;
+      const players = this.players.map(p => p.id).filter(id => !exclude.includes(id));
+      const codes = [];
+      for (const p of this.players) if (p.id !== pid) (p.bank || []).forEach((cob, i) => codes.push(bankCode(p.id, i)));
+      (this.arenaBank || []).forEach((cob, i) => codes.push(bankCode(ARENA_SEAT, i)));
+      if (codes.length) {
+        const options = [...players, ...codes];
+        const a = yield* this.ask({ type: 'target', player: pid, options, reason });
+        const v = options.includes(a) ? a : players[0];
+        if (isBankCode(v)) {
+          const { pid: o } = bankDecode(v);
+          this.pong.bankCob = bankCob(this, v); this.pong.bankOwner = o;
+          return o === ARENA_SEAT ? pid : o;   // the Puck's Receiver seat: the owner, or (the Arena) the shooter for display
+        }
+        return v;
+      }
+    }
     const options = this.players.map(p => p.id).filter(id => !exclude.includes(id));
     if (options.length === 1) return options[0];
     const a = yield* this.ask({ type: 'target', player: pid, options, reason });
@@ -420,6 +464,17 @@ class Game {
   }
 
   *playEffect(cr, c, e, pid) {
+    // deck-card Bank Effects: Play (Goblin, Fireball)
+    if (e.k === 'bankDeposit') { if (BANK_ON) yield* this.bankDeposit(pid, c.def.name, 'bank'); return; }
+    if (e.k === 'spendBoosts') {
+      const p = this.players[pid];
+      if (p.bank.length < e.n) { yield* this.note(`${c.def.name}: not enough Banked cards to Spend.`, 'sys'); return; }
+      const cs = yield* this.chooseCards(pid, p.bank.map(b => b.core), `${c.def.name}: choose ${e.n} Banked cards to Spend as Boosts`, e.n, 'weak');
+      for (const x of cs) { const j = p.bank.findIndex(b => b.core === x); if (j >= 0) p.bank.splice(j, 1); x.faceDown = true; cr.boo.push(x); }
+      this.stats.withdrawn = (this.stats.withdrawn || 0) + cs.length;
+      yield* this.note(`${c.def.name}: ${this.pname(pid)} Spends ${cs.length} Banked cards as Boosts.`, 'info');
+      return;
+    }
     const nm = c.def.name;
     switch (e.k) {
       case 'animate': {
@@ -639,6 +694,11 @@ class Game {
 
   // -- the flow
   *run() {
+    // the Bank Kit stand-in: one random piece each, dealt with the seed at the start
+    if (this.opts.bank && this.opts.bankKit) {
+      const kinds = Object.keys(BANK_KIT);
+      for (const p of this.players) { p.kit = kinds[this.rand(kinds.length)]; p.kitSpent = false; }
+    }
     yield* this.setup();
     let server = this.firstServer, draw = false;
     if (this.opts.bank) yield* this.bankRound(server, 'start');
@@ -765,6 +825,12 @@ class Game {
   }
 
   *receive() {
+    // a bank shot: the Puck was sent at a Banked card, not a player
+    if (this.opts.bank && this.pong && this.pong.bankCob) {
+      const B = this.pong.bankCob, list = bankList(this, this.pong.bankOwner);
+      if (list.includes(B)) return yield* this.bankShot();
+      this.pong.bankCob = null; this.pong.bankOwner = null;
+    }
     const P = this.pong, R = P.to;
     this.block = null; this.swapPending = false;
     this.receives++; this.stats.receives++;
@@ -950,6 +1016,15 @@ class Game {
   }
 
   *immediate(P, c, e, R, flags) {
+    // the Bank's Immediate Effect (Levitation)
+    if (e.k === 'bankSteal') {
+      const mods = [...P.cr.str, ...P.cr.enh, ...P.cr.boo];
+      if (!mods.length || bankRoom(this, R) <= 0) return;
+      const [t] = yield* this.chooseCards(R, mods, `${c.def.name}: choose a Modifier of the Puck to Bank`, 1, 'strong');
+      removeFromCreation(P.cr, t); bankPut(this, R, t);
+      yield* this.note(`${c.def.name}: ${this.pname(R)} lifts ${t.def.name} off the Puck into their Bank.`, 'info');
+      return;
+    }
     const nm = c.def.name;
     const opp = () => calcPair(this, P.cr, this.block, PH.OPPOSED);
     if (e.ifp && !e.ifp(opp().p, this)) return;
@@ -1036,7 +1111,21 @@ class Game {
     }
   }
 
+  // an outcome, with the Bank's Skeleton marks around it (Bank games): a visible Skeleton in a Destroyed Cob is
+  // marked to go to its owner's Bank instead of the discard (toDiscard)
   *outcome(o, info = {}) {
+    const marked = [];
+    if (this.opts.bank) {
+      const P = this.pong;
+      if ((o === 'pongDestroyed' || o === 'both') && P && P.cr && !hasEffect(this, P.cr, 'phoenix')) { bankMarkSaves(this, P.cr); marked.push(P.cr); }
+      if ((o === 'blockDestroyed' || o === 'both') && this.block) { bankMarkSaves(this, this.block); marked.push(this.block); }
+    }
+    try { return yield* this.resolveOutcome(o, info); }
+    // a Puck rescued by its own Effect (Shield, Fog: Redirected or Deflected instead) is still in play: its marks go.
+    // A Destroyed Block stays on the table until the Rally clears it, so its marks stay until it reaches the discard.
+    finally { for (const cr of marked) if (this.pong && this.pong.cr === cr) for (const c of cardsOf(cr)) delete c.bankSaveTo; }
+  }
+  *resolveOutcome(o, info = {}) {
     const P = this.pong, R = P.to;
     // outcome-changing effects
     if (o === 'pongDestroyed' && P.cr && P.cr.core && hasEffect(this, P.cr, 'phoenix')) {
@@ -1158,6 +1247,19 @@ class Game {
   }
 
   *takeHit(R) {
+    // Run on the Bank (Arena) and the Purse (Kit), On Take the Hit: Arena first, then Kit
+    if (this.opts.bank) {
+      const p = this.players[R];
+      if (this.opts.bankArena === 'run' && p.bank.length) {
+        const n = p.bank.length; for (const b of p.bank.splice(0)) this.discardCreation(b);
+        this.stats.bankRun = (this.stats.bankRun || 0) + n;
+        yield* this.note(`Run on the Bank: ${p.name} Takes the Hit and Spends their whole Bank (${n}).`, 'bad');
+      }
+      if (p.kit === 'purse' && p.hand.length && bankRoom(this, R) > 0) {
+        const yes = yield* this.choose(R, 'Purse (Kit): On Take the Hit, Bank a card from your hand?', [{ label: 'Yes', value: true }, { label: 'No', value: false }], 'optional:purse');
+        if (yes) yield* this.bankDeposit(R, 'Purse', 'bank');
+      }
+    }
     const P = this.pong;
     const power = this.lastPongPower != null && this.step >= 5 ? this.lastPongPower : this.calc(P.cr, null, PH.OPPOSED).power;
     this.lastPongPower = null;

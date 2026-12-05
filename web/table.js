@@ -26,6 +26,7 @@ const TOK_LABEL = {
   'lead-rallystart': ['On Rally Start', ''], 'lead-service': ['On Service', 'The start of your serve'], 'lead-touch': ['On Touch', 'When the Puck is sent'],
   'lead-receive': ['On Receive', 'Set to receive'], 'lead-takehit': ['On Take the Hit', ''], firststrike: ['First Strike', 'Its Collide Effects happen first'], effect: ['Effect', ''],
   'step-firststrike': ['First Strike Effects', 'Collide, step 1'], 'step-effects': ['Collide Effects', 'Collide, step 2'], 'step-pvp': ['Power vs Power', 'Collide, step 3'], unblockable: ['Unblockable', 'Can\'t be Blocked'], witharrow: ['With', ''], withoutarrow: ['Without', ''],
+  bank: ['Bank'], 'ctx-always-bank': ['Bank · Always'], 'ctx-triggered-bank': ['Bank · Triggered'],
 };
 const ic = (el, cls = '') => {
   const dim = typeof ICONS !== 'undefined' && ICONS[el];
@@ -50,6 +51,7 @@ const FX_LABEL = {
   'continuous-collide-triggered': 'Triggered', 'block-collide-triggered': 'Block · Triggered', 'pong-on': 'Puck · Triggered', 'collide-on': 'Triggered', 'block-on': 'Block · Triggered',
   'continuous-collide': 'Collide', 'block-collide': 'Block · Collide', 'pong-collide': 'Puck · Collide', incoming: 'Incoming', immediate: 'Immediate',
   surge: 'Surge', equip: 'Equip', augment: 'Augment',
+  bank: 'Bank · Always', 'bank-triggered': 'Bank · Triggered', 'bank-collide': 'Bank · Collide (bank shots only)',
 };
 // Element words take their Element's colour (outside tags only)
 const EL_WORD_RE = /\b(Light|Darkness|Space|Time|Force|Earth|Air|Fire|Water|Life|Mind|Cold|Fate|Magic)\b/g;
@@ -75,6 +77,7 @@ const FX_ICON = {
   incoming: 'ctx-incoming', immediate: 'ctx-immediate',
   receiving: 'ctx-when', when: 'ctx-when', 'when-puck': 'ctx-when-puck', 'when-block': 'ctx-when-block',
   surge: 'surge', equip: 'equip', augment: 'augment',
+  bank: 'ctx-always-bank', 'bank-triggered': 'ctx-triggered-bank', 'bank-collide': 'ctx-collide-bank',
 };
 function fxKind(t) {
   const k = FX_ICON[t];
@@ -804,7 +807,7 @@ function creationHTML(cr, res, title, sub) {
 // ----- rendering ---------------------------------------------------------------
 function phaseForStep(step) { return step >= 7 ? PH.PVP : step >= 6 ? PH.COLLIDE : step >= 4 ? PH.OPPOSED : PH.PLAY; }
 
-function render() { flip(renderNow_); follow(); }
+function render() { flip(renderNow_); follow(); renderArenaBank(); }
 // Desktop: scale the whole table so the prompt and your hand always fit in the window without scrolling.
 // The table is laid out wider than the screen by the same factor, so after scaling it still fills the width.
 const FIT = { s: 1 };
@@ -842,7 +845,9 @@ function renderNow_() {
   if (!FIT.done || FIT.w !== window.innerWidth || FIT.h !== window.innerHeight) { fitTable(); FIT.done = true; FIT.w = window.innerWidth; FIT.h = window.innerHeight; renderArena(); }
 }
 
-function seatHTML(p, me) {
+// a seat, with its Bank row in Bank games
+function seatHTML(p, me) { const h = seatCoreHTML(p, me), row = bankRowHTML(p); return row ? h.replace('class="seat ', 'class="seat hasbank ').replace('<div class="sts">', row + '<div class="sts">') : h; }
+function seatCoreHTML(p, me) {
   const g = UI.game, P = g.pong, req = UI.pending;
   const st = [];
   if (P && P.from === p.id && P.cr) st.push('<span class="st s-send">sent the Puck</span>');
@@ -979,7 +984,9 @@ function buildSel(req) {
 }
 
 const BUILD_HELP = 'Drag a card from your hand onto the <b>Core</b> spot. Then tuck more cards under it: drop <b>above or to the right</b> to Strengthen, <b>below</b> to Enhance, <b>to the left</b> to Boost. Drag a card back to your hand to take it out. Clicking a card works too.<br><br>Play Effects (drawing, pulling, replacing) resolve after you Cobble; the forecast ignores them.<br><br>Hover <b>Total Power</b> for the forecast and how it adds up.';
-function constructInfo(req) {
+// what the Cob being built would do, plus the Bank's building rules
+function constructInfo(req) { return bankConstructInfo(req, cobInfo(req)); }
+function cobInfo(req) {
   const g = UI.game;
   const cr = buildSel(req);
   if (!cr) return { html: '', warn: '', power: null, outcome: null };
@@ -1353,7 +1360,12 @@ function viewerId() {
   const g = UI.game, req = UI.pending;
   return req && !g.players[req.player].ai ? req.player : (UI.revealedTo ?? (humans()[0] && humans()[0].id));
 }
+// the hand tray; while Cobbling with Banked cards available, they join the tray, marked
 function renderHand() {
+  renderHandCards();
+  markBankedInHand();
+}
+function renderHandCards() {
   const g = UI.game, req = UI.pending, el = $('#hand');
   let viewer = viewerId();
   if (UI.handoffFor != null || viewer == null) { el.innerHTML = humans().length ? '<div class="muted">Hand hidden.</div>' : '<div class="muted">All players are computers — watching.</div>'; $('#handTitle').textContent = 'Hand'; return; }

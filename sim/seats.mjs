@@ -10,9 +10,9 @@ import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
-const order = JSON.parse(readFileSync(join(root, 'build/order.json'), 'utf8')).filter(p => /^(cards|engine|ai)\/|^bank\/(engine|ai)\.js$/.test(p));
+const order = JSON.parse(readFileSync(join(root, 'build/order.json'), 'utf8')).filter(p => /^(cards|engine|ai)\//.test(p));
 const ctx = vm.createContext({ console, Math, Date, JSON });
-vm.runInContext('var PERSONA_FX = {};\n' + order.map(p => readFileSync(join(root, p), 'utf8')).join('\n') + '\n;globalThis.__api = { Game, AI, setMonoTraining, setBankCards };', ctx);
+vm.runInContext(order.map(p => readFileSync(join(root, p), 'utf8')).join('\n') + '\n;globalThis.__api = { Game, AI, setMonoTraining, setBankCards };', ctx);
 const { Game, AI, setMonoTraining, setBankCards } = ctx.__api;
 
 const n = Number(process.argv[2] || 4), N = Number(process.argv[3] || 200), bank = process.argv.includes('--bank');

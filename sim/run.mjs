@@ -14,13 +14,10 @@ import vm from 'node:vm';
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const order = JSON.parse(readFileSync(join(root, 'build/order.json'), 'utf8'));
 // the engine side: everything that never touches the page
-const ENGINE_SIDE = /^(cards|engine|ai)\/|^bank\/(engine|ai)\.js$/;
+const ENGINE_SIDE = /^(cards|engine|ai)\//;
 const files = order.filter(p => ENGINE_SIDE.test(p));
 const ctx = vm.createContext({ console, Math, Date, JSON });
-// Known leaks, to be fixed in the engine split: the Bank's engine file writes persona card text into a table
-// that web/table.js owns (PERSONA_FX). The sim gives it a stand-in.
-const PRELUDE = 'var PERSONA_FX = {};\n';
-vm.runInContext(PRELUDE + files.map(p => readFileSync(join(root, p), 'utf8')).join('\n')
+vm.runInContext(files.map(p => readFileSync(join(root, p), 'utf8')).join('\n')
   + '\n;globalThis.__api = { Game, AI, setMonoTraining, setBankCards };', ctx, { filename: 'engine-side.js' });
 const { Game, AI, setMonoTraining, setBankCards } = ctx.__api;
 

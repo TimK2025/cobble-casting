@@ -13,13 +13,15 @@ const order = JSON.parse(read('build/order.json'));
 const js = order.map(read).join('');
 
 // the asset stylesheet: {{asset:mime:path}} becomes an inline data URL
-const assets = read('web/styles/assets.css').replace(/\{\{asset:([^:}]+):([^}]+)\}\}/g,
+const inline = css => css.replace(/\{\{asset:([^:}]+):([^}]+)\}\}/g,
   (_, mime, p) => `data:${mime};base64,${readFileSync(join(root, p)).toString('base64')}`);
+const assets = inline(read('web/styles/assets.css'));
 
 const html = read('web/page/head.html')
   + '<style>' + read('web/styles/main.css') + '</style>'
   + read('web/page/body.html')
   + '<style>' + assets + '</style>\n'
+  + '<style>' + inline(read('web/styles/bank.css')) + '</style>'
   + '<script>' + js + '</script>'
   + read('web/page/tail.html');
 
