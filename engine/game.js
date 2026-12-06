@@ -799,14 +799,14 @@ export class Game {
       this.toDiscard(revealed.filter(c => c !== won));
       this.firstServer = first; this.revealed = null;
       yield* this.note({ k: 'firstDrawWon', seat: first, card: won.def.id, ...(this.opts.firstBy === 'high' ? { high: true } : {}) }, 'big');
-    } else if (pay === 'collectOne') {
+    } else if (pay === 'collectOne' || pay === 'collectOneNoDraw') {
       // test rule (Tim, 2026-12-06): the first Server takes their revealed card and one from the deck, Collects one
       // card from their hand, then Serves
       const p = this.players[first];
       p.hand.push(won);
       this.toDiscard(revealed.filter(c => c !== won));
       this.firstServer = first; this.revealed = null;
-      const t = this.drawTop(); if (t) p.hand.push(t);
+      const t = pay === 'collectOne' ? this.drawTop() : null; if (t) p.hand.push(t);   // collectOneNoDraw: no deck card
       yield* this.note({ k: 'firstDrawCollectOne', seat: first, card: won.def.id, drew: !!t, ...(this.opts.firstBy === 'high' ? { high: true } : {}) }, 'big');
       const [c] = yield* this.chooseCards(first, p.hand, 'Collect a card from your hand', 1, 'collect');
       if (c) { p.hand.splice(p.hand.indexOf(c), 1); p.coll.push(c); yield* this.note({ k: 'collect', seat: first, card: this.opts.revealCollect ? c.def.id : null, base: this.opts.revealCollect ? c.def.base : null }); }

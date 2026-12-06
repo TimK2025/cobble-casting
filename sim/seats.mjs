@@ -4,7 +4,8 @@
 //   extra card comes from the top of the deck instead of being the lowest card revealed.
 //   --first-pay X keeps the draw but pays the first Server differently (a test rule, engine option firstPay):
 //   revealed (the game's rule) · best · top · top2 · none · both · collect (the revealed card is Collected, then draw 1) ·
-//   collectOne (the revealed card and one from the deck go to hand, then Collect one). --first-high: the highest card Serves first.
+//   collectOne (the revealed card and one from the deck go to hand, then Collect one) · collectOneNoDraw (the same
+//   without the deck card). --first-high: the highest card Serves first.
 // Reports, by seat and by position after the first Server (0 = the first Server, 1 = the next seat, …):
 // win rate, Hits Taken per game, and how often a Server chose that player as the target.
 import { Game } from '../engine/game.js';

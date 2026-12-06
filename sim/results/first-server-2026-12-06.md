@@ -47,3 +47,15 @@ takes their revealed card and one from the deck into hand, Collects one card fro
 | 3 (33%) | 30.4% ±3.7 | 31.5% ±3.7 | 44.4% ±4.0 | 46.6% ±4.0 |
 | 4 (25%) | 14.2% ±2.8 | 20.3% ±3.2 | 25.2% ±3.5 | 30.5% ±3.7 |
 | 5 (20%) | 11.5% ±2.6 | 13.4% ±2.7 | 21.3% ±3.3 | 24.8% ±3.5 |
+
+## Variant: Collect one without the deck card (Tim, 2026-12-06)
+
+lownodraw / highnodraw = the lowest / highest card Serves first, takes their revealed card into hand, Collects one card
+from their hand, then Serves (no deck card). 600 games each, same seeds. First Server's win rate:
+
+| players (fair) | game's rule | lownodraw | highnodraw | lowcollect (with deck card) |
+|---|---|---|---|---|
+| 2 (50%) | 50.2% ±4.0 | 67.8% ±3.7 | 74.8% ±3.5 | 71.5% ±3.6 |
+| 3 (33%) | 30.4% ±3.7 | 37.1% ±3.9 | 44.8% ±4.0 | 44.4% ±4.0 |
+| 4 (25%) | 14.2% ±2.8 | 28.6% ±3.6 | 31.3% ±3.7 | 25.2% ±3.5 |
+| 5 (20%) | 11.5% ±2.6 | 18.7% ±3.1 | 23.8% ±3.4 | 21.3% ±3.3 |
