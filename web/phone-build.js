@@ -2,7 +2,8 @@
 // On a phone, Cobbling opens a full-screen sheet: the incoming Puck at the top, your Cob in the middle with a live forecast,
 // your hand as readable rows below. Tap a hand card to see where it can go (Core / Strengthen / Enhance / Boost, each with
 // what it would do); tap a card in the Cob to move it or take it back. No tooltips or card pop-ups while the sheet is open.
-import { OUTCOME_LABEL, PH, calc, calcPair } from '../engine/power.js';
+import { PH, calc, calcPair } from '../engine/power.js';
+import { OUTCOME_LABEL } from '../narrate/lines.js';
 import { SLOT_NAME } from '../engine/game.js';
 import {
   FX_LABEL, UI, buildSel, constructInfo, esc, fxKind, fxText, helpOn, ic, placeCard, poolFor

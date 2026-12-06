@@ -12,6 +12,7 @@ The short version is in `CLAUDE.md`.
 | --- | --- |
 | `cards/` | Card data: the Basic pool and its Effects (`effects.js`, with the Effect grammar), Training T1, Standard S1, Rink signature cards, practice cards, the Bank lines (`bank-cards.js`). Everything outside `cards/` imports card names from `cards/index.js` |
 | `engine/` | The rules: power calculation, personas, the Bank's helpers (`bank.js`) and the `Game` generator |
+| `narrate/` | The play-by-play in words: `lines.js` turns the engine's events into sentences (also Cob descriptions, outcome labels) |
 | `ai/` | Computer players: the simple greedy one and the "clever" one |
 | `web/` | The visual table: rendering, driving the engine, modals, the Bank's table pieces, setup, Campaign, mid-game saving, tutorial |
 | `web/page/`, `web/styles/` | The page shell and stylesheets |
@@ -29,7 +30,7 @@ writes `dist/index.html`, the single-file page that gets published as the playte
 The source files are ES modules. The page has to be one file, so the build joins them into one script in the order
 in `build/order.json`, taking out the import lines and the word `export` (`build/unmodule.mjs`).
 
-Imports point down: `web/` → `ai/` → `engine/` → `cards/`. Outside `cards/`, card names come from `cards/index.js`,
+Imports point down: `web/` → `ai/`, `narrate/` → `engine/` → `cards/`. Outside `cards/`, card names come from `cards/index.js`,
 which loads the card sets in their fixed order (that order is the decks' order). In `cards/` and `engine/` there are no
 import loops, and `order.json` lists each file after the files it imports, so the page runs them in the same order the
 modules would. Files in `ai/` and in `web/` may import each other both ways, since they only call each other once
@@ -42,8 +43,9 @@ node build/check-modules.mjs
 ```
 
 checks that every file imports each name it uses from another file and that the names exist there, that imports point
-down, that `cards/` and `engine/` have no loops and are in order, and that the engine side (`cards/`, `engine/`, `ai/`)
-touches no page, timer or storage and never calls `Math.random`. It uses a copy of the acorn parser in `build/vendor/`.
+down, that `cards/` and `engine/` have no loops and are in order, and that the engine side (`cards/`, `engine/`, `narrate/`, `ai/`)
+touches no page, timer or storage and never calls `Math.random`, and that no two files declare the same top-level name
+(the joined page shares one scope). It uses a copy of the acorn parser in `build/vendor/`.
 
 ## Rules check
 
@@ -65,7 +67,9 @@ page byte for byte. What the guide asks for, and where it stands:
 - **The engine contract.** The engine is a generator that yields requests and takes answers. Stage 1 is done
   (2026-12-06): every request lists its choices with ids (`engine/choices.js`), and front ends answer by id; the table
   and the rules check already do. An answer that isn't a legal choice is refused: the engine asks again with the
-  reason (`rejected.why`), and never plays something the player didn't choose. Still to do: events as data instead of log sentences, a `view(state, seat)` that
+  reason (`rejected.why`), and never plays something the player didn't choose. Stage 2 is done (2026-12-06): the log
+  records events as data (`{ ev: { k, seat, card ids, numbers… } }`, about 100 kinds; see `Game.say`), and
+  `narrate/lines.js` words them (`lineText`, `lineRefs`), word for word as the engine used to. Still to do: a `view(state, seat)` that
   hides what a seat can't see, and `preview` for forecasts.
 - **Wrappers.** All gone (2026-12-05). The Bank's rules are in the `Game` methods, `calc` and `isActive`, its choices
   in `AI`, its display in `render`, `seatHTML`, `renderHand`, `constructInfo` and `openRules`. The Campaign, mid-game

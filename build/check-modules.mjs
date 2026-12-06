@@ -1,14 +1,15 @@
 // Checks the source modules (node build/check-modules.mjs). Run it before every commit, with the rules check.
-//  1. Every file in cards/, engine/, ai/ and web/ is in build/order.json, and parses as an ES module.
+//  1. Every file in cards/, engine/, narrate/, ai/ and web/ is in build/order.json, and parses as an ES module.
 //  2. A file imports every name it uses from another file, and each name it imports is exported there.
 //     No file assigns to a name it imports (a module can't; the joined page could, so it is caught here).
-//  3. Imports point down: web → ai → engine → cards. Outside cards/, card names come through cards/index.js,
+//  3. Imports point down: web → ai, narrate → engine → cards. Outside cards/, card names come through cards/index.js,
 //     which loads the card sets in their fixed order.
 //  4. In cards/ and engine/ there are no import loops, and order.json lists each file after the files it imports,
 //     so the joined page runs them in the same order as the modules would. (ai/ and web/ files may import each
 //     other both ways: they only call each other once everything has loaded.)
-//  5. The engine side (cards/, engine/, ai/) touches no page, timer or storage, and cards/ and engine/ never call
+//  5. The engine side (cards/, engine/, narrate/, ai/) touches no page, timer or storage, and cards/ and engine/ never call
 //     Math.random: the game is deterministic from its seed.
+//  6. No two files declare the same top-level name (the joined page shares one scope).
 import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -19,7 +20,7 @@ const order = JSON.parse(readFileSync(join(root, 'build/order.json'), 'utf8'));
 const problems = [];
 const bad = (f, msg) => problems.push(`${f}: ${msg}`);
 
-const LAYER = { cards: 0, engine: 1, ai: 2, web: 3 };
+const LAYER = { cards: 0, engine: 1, narrate: 2, ai: 2, web: 3 };
 const layer = f => LAYER[f.split('/')[0]];
 const JS_GLOBALS = new Set(['Array', 'Boolean', 'Date', 'Error', 'Infinity', 'JSON', 'Map', 'Math', 'NaN', 'Number', 'Object', 'Promise',
   'RegExp', 'Set', 'String', 'Symbol', 'WeakMap', 'WeakSet', 'console', 'isFinite', 'isNaN', 'parseFloat', 'parseInt', 'undefined', 'globalThis']);
@@ -137,13 +138,21 @@ for (const [f, m] of Object.entries(mods)) {
 
 // 3. direction
 for (const [f, m] of Object.entries(mods)) for (const g of m.deps) {
-  if (layer(g) > layer(f)) bad(f, `imports from ${g}: imports point down (web → ai → engine → cards)`);
+  if (layer(g) > layer(f)) bad(f, `imports from ${g}: imports point down (web → ai, narrate → engine → cards)`);
   if (layer(f) > LAYER.cards && layer(g) === LAYER.cards && g !== 'cards/index.js') bad(f, `imports from ${g}: outside cards/, import card names from cards/index.js`);
 }
 
 // 4. no loops in cards/ and engine/, and order.json follows the imports there
 for (const [f, m] of Object.entries(mods)) for (const g of m.deps) {
   if (layer(f) <= LAYER.engine || layer(g) < layer(f)) if (order.indexOf(g) > order.indexOf(f)) bad(f, `imports ${g}, which build/order.json lists after it`);
+}
+
+// 6. the joined page puts every file's top-level names in one scope: no two files may declare the same name
+const declaredBy = {};
+for (const [f, m] of Object.entries(mods)) for (let n of m.ast.body) {
+  if (n.type === 'ExportNamedDeclaration' || n.type === 'ExportDefaultDeclaration') n = n.declaration; if (!n) continue;
+  const ns = n.type === 'VariableDeclaration' ? n.declarations.flatMap(d => names(d.id)) : (n.type === 'FunctionDeclaration' || n.type === 'ClassDeclaration') && n.id ? [n.id.name] : [];
+  for (const k of ns) { if (declaredBy[k] && declaredBy[k] !== f) bad(f, `declares ${k}, which ${declaredBy[k]} declares too: the joined page would refuse to load`); else declaredBy[k] = f; }
 }
 
 if (problems.length) { console.error(problems.join('\n')); console.error(`\n${problems.length} problem(s) in the source modules`); process.exit(1); }

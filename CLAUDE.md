@@ -3,7 +3,8 @@
 Full rules: the Coding Design Guide, https://claude.ai/artifact/HEcnuSCc5F6MyqsbM15DDy. The ones to keep in mind on every change:
 
 1. **The engine knows nothing about screens or speech.** No DOM, no timers, no sound, no text formatted for one front
-   end in `cards/`, `engine/` or `ai/`. The voice front ends depend on this.
+   end in `cards/`, `engine/` or `ai/`. The voice front ends depend on this. The engine logs events as data
+   (`this.note({ k: …, seat, card: id })`); their words live in `narrate/lines.js`, so a new event gets a line there.
 2. **One engine, never copied.** Every front end (visual table, voice mode, voice server, sims) builds from these files.
 3. **The engine says what can be done.** Front ends offer only the choices a request lists.
 4. **All game state is visible.** Anything shown can be drawn from the current state; nothing needs remembering.
@@ -17,6 +18,6 @@ Every feature must be playable by voice: its state readable, its choices listed 
 ## Checks before every commit
 
 - `node build/check-modules.mjs` must pass: every file imports what it uses, imports point down
-  (web → ai → engine → cards, card names through `cards/index.js`), and the engine side touches no page.
+  (web → ai, narrate → engine → cards, card names through `cards/index.js`), and the engine side touches no page.
 - `node build/build.mjs` builds `dist/index.html`.
 - `node sim/run.mjs 40 --check` must pass. A failure means the change touched the rules; that is fine only when the change was meant to, and the commit says so and updates `sim/baseline.json`.

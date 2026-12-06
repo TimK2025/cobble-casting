@@ -24,11 +24,11 @@ for (let k = 0; k < N; k++) {
     (g.winners || []).forEach(w => { S.winBySeat[w] += 1 / g.winners.length; S.winByPos[pos(w)] += 1 / g.winners.length; });
     g.players.forEach(p => { S.collByPos[pos(p.id)] += p.coll.length; });
     { const sc = g.scores; if (Array.isArray(sc)) sc.forEach(x => { S.scoreByPos[pos(x.id)] += x.score; }); }
-    { const last = [...g.log].reverse().find(l => / Collects /.test(l.text)); const m = last && /^P(\d+) /.exec(last.text); if (m) S.endCollectorPos[pos(+m[1] - 1)]++; }
+    { const last = [...g.log].reverse().find(l => l.ev.k === 'collect' || l.ev.k === 'chest'); if (last) S.endCollectorPos[pos(last.ev.seat)]++; }
     for (const l of g.log) {
       const a = l.anim; if (!a) continue;
       if (a.t === 'hit' && l.kind === 'hit') { S.hitsBySeat[a.R]++; S.hitsByPos[pos(a.R)]++; }
-      if (a.t === 'serve' && / Serves at /.test(l.text)) { S.serves++; S.servedAtBySeat[a.to]++; S.servedAtByPos[pos(a.to)]++; }
+      if (a.t === 'serve' && l.ev.k === 'serve') { S.serves++; S.servedAtBySeat[a.to]++; S.servedAtByPos[pos(a.to)]++; }
     }
   } catch (e) { S.errors++; }
 }

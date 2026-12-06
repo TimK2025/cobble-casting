@@ -52,8 +52,8 @@ export const bankCode = (pid, i) => 1000 + pid * 100 + i;
 export const bankDecode = code => ({ pid: Math.floor((code - 1000) / 100), i: code % 100 });
 export function bankList(game, pid) { return pid === ARENA_SEAT ? (game.arenaBank || []) : (game.players[pid] && game.players[pid].bank) || []; }
 export function bankCob(game, code) { const { pid, i } = bankDecode(code); return bankList(game, pid)[i] || null; }
-export function bankCobName(cob, viewer) { return cob && cob.core ? (isBlind(cob) && viewer !== cob.owner ? 'face-down card' : cob.core.def.name + (isBlind(cob) ? ' (blind)' : '')) : '—'; }
-export const bankOwnerName = (g, pid) => pid === ARENA_SEAT ? 'the Arena' : g.pname(pid);
+// a Banked card as an event names it: the card, a face-down card, or nothing
+export const bankCobOf = cob => !cob || !cob.core ? { none: true } : isBlind(cob) ? { blind: true } : { card: cob.core.def.id };
 
 // Skeleton: When Destroyed, Bank this card instead (of going to the discard). The outcome marks each visible
 // Skeleton in a Destroyed Cob; when that card reaches the discard it goes to its owner's Bank instead.

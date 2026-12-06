@@ -175,11 +175,12 @@ export function campObserve() {
   };
   for (; R.seen < g.log.length; R.seen++) {
     const l = g.log[R.seen], a = l.anim || {};
-    if (/^Rally \d+$/.test(l.text)) { R.rallies++; continue; }
+    const ev = l.ev || {};
+    if (ev.k === 'rally') { R.rallies++; continue; }
     if (a.t === 'serve' && g.pong && g.pong.cr) {
       const cr = g.pong.cr, from = a.from, to = a.to;
       let pow = 0, unb = false; try { const r = calc(g, cr, null, PH.PLAY); pow = r.power; unb = !!r.unblockable; } catch (e) {}
-      if (!/becomes the new Puck/.test(l.text)) cobInfo(cr, from);
+      if (ev.k !== 'rollover') cobInfo(cr, from);
       const s = note(from), late = to != null && g.players[to].hand.length <= 2;
       s.pucks++; s.puckPow += pow; R.tablePow += pow; R.tablePucks++;
       if (late) { s.lateN++; s.latePow += pow; } else { s.earlyN++; s.earlyPow += pow; }
@@ -188,7 +189,7 @@ export function campObserve() {
     } else if (a.t === 'cast' && a.role === 'block' && g.block) { cobInfo(g.block, a.R); note(a.R).blocks++; R.lastBlocker = a.R; R.blockOpen = true; }
     else if ((a.t === 'redirect' || a.t === 'deflect') && a.to != null) { note(a.to).receives++; }
     else if (a.t === 'hit') { note(a.R).hits++; if (R.blockOpen && R.lastBlocker === a.R) R.blockFailed = true; }
-    else if (/chooses to Take the Hit/.test(l.text)) { const p = g.players.find(p => l.text.startsWith(p.name + ' ')); if (p) note(p.id).choseHit++; }
+    else if (ev.k === 'choosesHit') note(ev.seat).choseHit++;
     if (R.blockOpen && (a.t === 'serve' || a.t === 'hit' || a.t === 'redirect' || a.t === 'deflect')) {   // the Block's exchange is over
       if (!R.blockFailed && a.t !== 'hit') note(R.lastBlocker).blocksHeld++;
       R.blockOpen = false; R.blockFailed = false;

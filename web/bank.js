@@ -2,7 +2,8 @@
 // Each seat's Bank and Kit rows, the Arena's Bank in the middle, bank-shot target buttons, the Rules section.
 // Called from render, seatHTML, renderHand, constructInfo and openRules; the styles are in web/styles/bank.css.
 import { PH, calc, cardsOf, isBlind } from '../engine/power.js';
-import { ARENA_SEAT, BANK_KIT, bankCob, bankCobName, bankCode, bankDecode } from '../engine/bank.js';
+import { ARENA_SEAT, BANK_KIT, bankCob, bankCode, bankDecode } from '../engine/bank.js';
+import { bankCobName } from '../narrate/lines.js';
 import { $, UI, buildSel, cn, esc, ic } from './table.js';
 export function bankRowHTML(p) {
   const g = UI.game, req = UI.pending;

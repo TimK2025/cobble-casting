@@ -1,6 +1,7 @@
 // ── the tutorial: intro screens ──
 import { tutorialStage } from '../engine/personas.js';
 import { DEFS, PH, calc, newCreation } from '../engine/power.js';
+import { OUTCOME_LABEL, whyText } from '../narrate/lines.js';
 import { $, EL_GLOSS, EL_LABEL, UI, cardHTML, esc, ic, stackHTML } from './table.js';
 import { closeModal, openModal } from './modals.js';
 import { openSetup, startGame } from './setup.js';
@@ -275,13 +276,13 @@ export function tutPause(req) {
   const who = g.pname(a.R), mine = !g.players[a.R].ai;
   const [title, text] = TUT_OUTCOME[a.o];
   // the engine gives each result a reason: "5 vs 8" when Total Power decided it, otherwise the Effect or event that caused it
-  const why = (last.text.match(/\(([^()]*)\)\.?$/) || [])[1] || '', byPower = /^\d+ vs \d+$/.test(why), byEffect = why && !byPower && a.o !== 'unblockable' && a.o !== 'both';
+  const w = last.ev.why, why = whyText(w), byPower = !!w && w.bp != null, byEffect = why && !byPower && a.o !== 'unblockable' && a.o !== 'both';
   let head = title, body = text;
   if (byEffect && TUT_EFFECT[a.o]) { [head, body] = TUT_EFFECT[a.o]; body = body.replace('{why}', esc(why)); }
   else if (byEffect) body = `This time it was caused by <b>${esc(why)}</b>, not by comparing Total Power. ` + text;
-  if (byPower) { const [bp, pp] = why.split(' vs ').map(Number); body = `Block ${bp} against Puck ${pp}. ` + body; }
+  if (byPower) body = `Block ${w.bp} against Puck ${w.pp}. ` + body;
   return new Promise(res => { TUT.resume = res; coachPanel(head,
-    `<p class="muted small">${esc(last.text.replace(/ \([^()]*\)\.?$/, '.'))} ${mine ? 'You were Receiving.' : `${esc(who)} was Receiving.`}</p><p>${body}</p>`); });
+    `<p class="muted small">${esc(OUTCOME_LABEL[last.ev.o] + '.')} ${mine ? 'You were Receiving.' : `${esc(who)} was Receiving.`}</p><p>${body}</p>`); });
 }
 // results caused by a card's Effect when the Cobs Collide, not by comparing Total Power
 const TUT_EFFECT = {

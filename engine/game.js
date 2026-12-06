@@ -1,17 +1,19 @@
 // ----- the game ------------------------------------------------------------
 import { CARD_DATA, CLASSIC4, EFFECTS, STANDARD_RECIPE, STD_T1_RARITY } from '../cards/index.js';
-import { EL_NAME_E, PERSONAS, PERSONA_IDS, tutorialStages } from './personas.js';
+import { PERSONAS, PERSONA_IDS, tutorialStages } from './personas.js';
 import {
-  AMBIGUOUS_NAMES, OUTCOME_LABEL, PH, activeEffects, calc, calcPair, cardsOf, collideResult, compOf,
-  describeCreation, effSrc, hasEffect, isBlind, mulberry32, newCreation, powerVsPower, removeFromCreation,
+  PH, activeEffects, calc, calcPair, cardsOf, collideResult, compOf,
+  effSrc, hasEffect, isBlind, mulberry32, newCreation, powerVsPower, removeFromCreation,
   replaceCard, selfDestroyed, setMonoTraining, visibleCards
 } from './power.js';
 import {
-  ARENA_SEAT, BANK_KIT, BANK_ON, autoDeckSize, bankCob, bankCobName, bankCode, bankDecode, bankList, bankMarkSaves,
-  bankOwnerName, bankPut, bankRoom, isBankCode, setBankCards
+  ARENA_SEAT, BANK_KIT, BANK_ON, autoDeckSize, bankCob, bankCobOf, bankCode, bankDecode, bankList, bankMarkSaves,
+  bankPut, bankRoom, isBankCode, setBankCards
 } from './bank.js';
 import { fromChoice, withChoices } from './choices.js';
 
+// the outcomes the play-by-play announces (the others are reported by their own events)
+const ANNOUNCED_OUTCOMES = new Set(['pongDestroyed', 'redirect', 'deflect', 'blockDestroyed', 'both', 'unblockable']);
 // drawing rule (2026-11-21): 'receive' = Receiving opens with the no-hand check, then Draw 1; Cobs need 2+ cards
 function drawRuleOpts(r) { return r === 'receive' ? { redrawMods: false, receiveDraw: 'top', minCob: 2 } : { redrawMods: r === 'modified' ? 'hand1' : false }; }
 export class Game {
@@ -67,13 +69,13 @@ export class Game {
     if (P && P.bankKind === 'saver') {
       if (!this.players[pid].hand.length || bankRoom(this, pid) <= 0) return;
       const yes = yield* this.choose(pid, `${P.name}: On Rally Start, Bank a card from your hand?`, [{ label: 'Yes', value: true }, { label: 'No', value: false }], 'optional:saver');
-      if (yes) yield* this.bankDeposit(pid, P.name, 'bank');
+      if (yes) yield* this.bankDeposit(pid, P.name, 'bank', { persona: id });
       return;
     }
     if (P && P.bankKind === 'investor') {
       if (this.players[pid].bank.length < 3) return;
       const got = this.draw(pid, 1); if (got) yield { type: 'tick', label: 'deal', pid };
-      yield* this.note(`${P.name} (${this.pname(pid)}): the Bank holds ${this.players[pid].bank.length} — ${got ? 'Draws 1' : 'nothing left to Draw'}.`, 'info', { t: 'persona', pid });
+      yield* this.note({ k: 'investor', persona: id, seat: pid, n: this.players[pid].bank.length, got: !!got }, 'info', { t: 'persona', pid });
       return;
     }
     if (P && P.bankKind) return;   // Ysolde and Carrick are Always: they work in calc and in the bank shot
@@ -86,7 +88,7 @@ export class Game {
         const t = this.drawTop(); if (!t) return;
         if (e.place === 'boo') t.faceDown = true;
         t.playDone = true; cr[e.place].push(t);
-        yield* this.note(`${P.name} (${who}): ${e.with ? `the Cob has ${EL_NAME_E(e.with)}, so ` : ''}${e.place === 'boo' ? 'a Boost is' : t.def.name + ' is'} Placed from the deck${e.place === 'str' ? ' as a Strengthen' : ''}.`, 'info', { t: 'persona', pid });
+        yield* this.note({ k: 'myPlace', persona: id, seat: pid, el: e.with || null, place: e.place, card: e.place === 'boo' ? null : t.def.id }, 'info', { t: 'persona', pid });
       } else if (e.kind === 'replace') {
         const hand = this.players[pid].hand;
         if (!hand.length) return;
@@ -97,7 +99,7 @@ export class Game {
         if (!cs || !cs.length) return;
         for (const c of cs) { hand.splice(hand.indexOf(c), 1); } this.toDiscard(cs);
         const got = this.draw(pid, cs.length);
-        yield* this.note(`${P.name} (${who}): Discards ${cs.map(c => c.def.name).join(', ')}${got ? `, then Draws ${cs.length}` : ' — nothing left to Draw'}.`, 'info', { t: 'persona', pid });
+        yield* this.note({ k: 'myReplace', persona: id, seat: pid, cards: cs.map(c => c.def.id), got: !!got }, 'info', { t: 'persona', pid });
       }
       return;
     }
@@ -108,7 +110,7 @@ export class Game {
       const t = this.drawTop();
       if (!t) return;
       t.faceDown = true; t.playDone = true; cr.boo.push(t);
-      yield* this.note(`${P.name} (${who}): the Puck has Fire, so a Boost is Placed on it from the deck.`, 'info', { t: 'persona', pid });
+      yield* this.note({ k: 'calida', persona: id, seat: pid }, 'info', { t: 'persona', pid });
     } else if (id === 'lecta') {
       const hand = this.players[pid].hand;
       if (!hand.length) return;
@@ -118,7 +120,7 @@ export class Game {
       if (!c) return;
       hand.splice(hand.indexOf(c), 1); this.toDiscard([c]);
       const got = this.draw(pid, 1);
-      yield* this.note(`${P.name} (${who}): Discards ${c.def.name}${got ? ', then Draws a card' : ' — nothing left to Draw'}.`, 'info', { t: 'persona', pid });
+      yield* this.note({ k: 'lecta', persona: id, seat: pid, card: c.def.id, got: !!got }, 'info', { t: 'persona', pid });
     }
   }
   // -- utilities
@@ -126,21 +128,16 @@ export class Game {
   shuffle(a) { for (let i = a.length - 1; i > 0; i--) { const j = this.rand(i + 1); [a[i], a[j]] = [a[j], a[i]]; } return a; }
   mk(def) { return { uid: ++this.uid, def, faceDown: false }; }
   pname(pid) { return this.players[pid].name; }
-  say(text, kind = 'info', anim = null) { this.log.push({ text, kind, rally: this.rallyNo, step: this.step, refs: this.nameRefs(text), anim, n: this.log.length }); }
-  // a few card names are shared by different cards (e.g. three Cleansings); remember which one a line meant
-  nameRefs(text) {
-    let refs = null;
-    for (const nm of AMBIGUOUS_NAMES) {
-      if (!text.includes(nm)) continue;
-      const pools = [this.revealed || [], cardsOf(this.pong && this.pong.cr), cardsOf(this.block), this.pulled, this.discard.slice().reverse()]
-        .concat(this.players.map(p => p.hand), this.players.map(p => p.coll), [this.deck]);
-      for (const pool of pools) { const c = pool.find(x => x && x.def.name === nm); if (c) { (refs = refs || {})[nm] = c.def.id; break; } }
-    }
-    return refs;
-  }
-  // log a line and give the table a beat so the UI can show it
+  // the log records events as data (engine contract, stage 2): ev = { k: kind, …who, which cards, numbers }. Seats are
+  // numbers, cards are their ids, a Cob is cobOf(cr). The words are narrate/lines.js's: front ends word each event.
+  say(ev, kind = 'info', anim = null) { this.log.push({ ev, kind, rally: this.rallyNo, step: this.step, anim, n: this.log.length }); }
+  // log an event and give the table a beat so the UI can show it
   // anim: a hint for the table view (who threw the Puck where, a collision, a hit…); the rules never read it
-  *note(text, kind = 'info', anim = null) { this.say(text, kind, anim); yield { type: 'tick', label: 'note', kind }; }
+  *note(ev, kind = 'info', anim = null) { this.say(ev, kind, anim); yield { type: 'tick', label: 'note', kind }; }
+  // a Cob as it stands now: card ids (null for a face-down card) and the number of Boosts
+  cobOf(cr) { if (!cr || !cr.core) return null; const id = c => c.faceDown ? null : c.def.id; return { core: id(cr.core), str: cr.str.map(id), enh: cr.enh.map(id), boo: cr.boo.length }; }
+  // where a Puck is sent: a seat, or (a bank shot) a Banked card: { seat } or { seat, bank: owner seat or 'arena', cob }
+  aimOf(t) { const P = this.pong, B = P && P.bankCob; return B ? { seat: t, bank: P.bankOwner === ARENA_SEAT ? 'arena' : t, cob: bankCobOf(B) } : { seat: t }; }
   other(pid) { return this.players.filter(p => p.id !== pid).map(p => p.id); }
   leftOf(pid, k = 1) { return (pid + k) % this.players.length; }
 
@@ -216,7 +213,7 @@ export class Game {
       if (this.discard.length < this.players.length) this.starved = true;   // too few cards left in circulation to keep playing
       this.deck = this.shuffle(this.discard.map(c => (c.faceDown = false, c)));
       this.discard = [];
-      this.say('The deck ran out — the discards are shuffled into a new deck.', 'sys');
+      this.say({ k: 'reshuffle' }, 'sys');
     }
     const c = this.deck.pop();
     if (!this.discard.length && this.deck.length) this.discard.push(this.deck.pop());
@@ -247,7 +244,7 @@ export class Game {
       // Skeleton (Bank games): a card marked to be Banked instead goes to its owner's Bank, if there's room
       if (c && c.bankSaveTo != null) {
         const to = c.bankSaveTo; delete c.bankSaveTo;
-        if (bankPut(this, to, c)) { this.stats.bankSaved = (this.stats.bankSaved || 0) + 1; this.say(`${c.def.name} is Destroyed — and Banked instead.`, 'info'); continue; }
+        if (bankPut(this, to, c)) { this.stats.bankSaved = (this.stats.bankSaved || 0) + 1; this.say({ k: 'skeletonSaved', card: c.def.id }, 'info'); continue; }
       }
       if (!c) continue; c.faceDown = false; c.playDone = false; this.discard.push(c);
     }
@@ -354,13 +351,13 @@ export class Game {
     if (cr === 'hit') return null;
     const fromBank = [];
     for (const c of cardsOf(cr)) { const i = pool.indexOf(c); if (i >= 0) pool.splice(i, 1); else if (bankCards.includes(c)) { for (const b of [this.players[pid].bank, this.arenaBank || []]) { const j = b.findIndex(x => x.core === c); if (j >= 0) b.splice(j, 1); } fromBank.push(c); } }
-    if (fromBank.includes(cr.core)) { this.players[pid].kitSpent = true; yield* this.note(`Signet glove: ${this.pname(pid)} Cobbles with Banked ${cr.core.def.name} as the Core — the glove flips face down.`, 'info'); }
+    if (fromBank.includes(cr.core)) { this.players[pid].kitSpent = true; yield* this.note({ k: 'signet', seat: pid, card: cr.core.def.id }, 'info'); }
     if (fromBank.length) {
       this.stats.withdrawn = (this.stats.withdrawn || 0) + fromBank.length;
       const shown = c => !(c.bankBlind && cr.boo.includes(c));   // a blind Banked card may stay hidden as a Boost (Tim, 2026-12-02)
       const rev = fromBank.filter(c => c.bankBlind && shown(c));
-      yield* this.note(`${this.pname(pid)} adds from the Bank: ${fromBank.map(c => shown(c) ? c.def.name : 'a face-down card').join(', ')}.`, 'cast');
-      if (rev.length) yield* this.note(`Revealed from a blind Bank: ${rev.map(c => c.def.name).join(', ')}.`, 'info');
+      yield* this.note({ k: 'withdraw', seat: pid, cards: fromBank.map(c => shown(c) ? c.def.id : null) }, 'cast');
+      if (rev.length) yield* this.note({ k: 'blindRevealed', cards: rev.map(c => c.def.id) }, 'info');
       for (const c of fromBank) delete c.bankBlind;
     }
     if (!fromHand) this.releasePulled(cardsOf(cr));
@@ -427,7 +424,7 @@ export class Game {
   *resolvePlay(cr, pid) {
     if (cr && cr.draw1 != null) {
       const who = cr.draw1; delete cr.draw1;
-      if (this.draw(who, 1)) { yield { type: 'tick', label: 'deal', pid: who }; yield* this.note(`${this.pname(who)} draws 1 for a modified Cob.`, 'sys'); }
+      if (this.draw(who, 1)) { yield { type: 'tick', label: 'deal', pid: who }; yield* this.note({ k: 'modDraw', seat: who }, 'sys'); }
       this.stats.redrawn = (this.stats.redrawn || 0) + 1;
     }
     let guard = 0;
@@ -465,7 +462,7 @@ export class Game {
     for (const c of cardsOf(cr)) c.playDone = true;
     if (!cr.destroyed && selfDestroyed(this, cr)) {
       cr.destroyed = true;
-      yield* this.note(`${describeCreation(cr)} destroys itself.`, 'bad');
+      yield* this.note({ k: 'selfDestroyed', cob: this.cobOf(cr) }, 'bad');
     }
     return cr;
   }
@@ -482,7 +479,7 @@ export class Game {
       const t = this.drawTop();
       if (!t) { const dead = newCreation(null, role, pid); dead.destroyed = true; return dead; }
       nc = newCreation(t, role, pid);
-      yield* this.note(`${this.pname(pid)} has no cards, so the top deck card (${t.def.name}) is the Replacement.`);
+      yield* this.note({ k: 'replaceFromDeck', seat: pid, card: t.def.id });
     } else {
       nc = yield* this.construct(pid, { ...opts, purpose: opts.purpose || 'replace', role });
       if (!nc) { const t = pool.shift(); nc = newCreation(t, role, pid); }
@@ -494,25 +491,25 @@ export class Game {
     if (role === 'block') this.block = nc;
     if (opts.faceDownUnless && !nc.core.def.comp.includes(opts.faceDownUnless)) {
       nc.core.faceDown = true;
-      yield* this.note(`${nc.core.def.name} has no ${opts.faceDownUnless}, so it is played face-down.`);
+      yield* this.note({ k: 'playedFaceDown', card: nc.core.def.id, el: opts.faceDownUnless });
     }
     if (this.pong && this.pong.cr === null) this.pong.cr = nc;
     if (role === 'block') this.block = nc;
-    yield* this.note(`${why} → Replacement: ${describeCreation(nc)}`, 'info', { t: 'cast', role, core: nc.core && nc.core.uid });
+    yield* this.note({ k: 'replacement', src: why, cob: this.cobOf(nc) }, 'info', { t: 'cast', role, core: nc.core && nc.core.uid });
     if (nc.cobbled) { delete nc.cobbled; yield* this.personaHooks(pid, 'cobble', { cr: nc, role }); }
     return yield* this.resolvePlay(nc, nc.owner);
   }
 
   *playEffect(cr, c, e, pid) {
     // deck-card Bank Effects: Play (Goblin, Fireball)
-    if (e.k === 'bankDeposit') { if (BANK_ON) yield* this.bankDeposit(pid, c.def.name, 'bank'); return; }
+    if (e.k === 'bankDeposit') { if (BANK_ON) yield* this.bankDeposit(pid, c.def.name, 'bank', { card: c.def.id }); return; }
     if (e.k === 'spendBoosts') {
       const p = this.players[pid];
-      if (p.bank.length < e.n) { yield* this.note(`${c.def.name}: not enough Banked cards to Spend.`, 'sys'); return; }
+      if (p.bank.length < e.n) { yield* this.note({ k: 'spendShort', card: c.def.id }, 'sys'); return; }
       const cs = yield* this.chooseCards(pid, p.bank.map(b => b.core), `${c.def.name}: choose ${e.n} Banked cards to Spend as Boosts`, e.n, 'weak');
       for (const x of cs) { const j = p.bank.findIndex(b => b.core === x); if (j >= 0) p.bank.splice(j, 1); x.faceDown = true; cr.boo.push(x); }
       this.stats.withdrawn = (this.stats.withdrawn || 0) + cs.length;
-      yield* this.note(`${c.def.name}: ${this.pname(pid)} Spends ${cs.length} Banked cards as Boosts.`, 'info');
+      yield* this.note({ k: 'spend', card: c.def.id, seat: pid, n: cs.length }, 'info');
       return;
     }
     const nm = c.def.name;
@@ -523,7 +520,7 @@ export class Game {
         removeFromCreation(cr, c);
         if (oldCore !== c) this.toDiscard([oldCore]);
         cr.core = t; cr.str.push(c);
-        yield* this.note(`${nm}: ${t.def.name} from the deck becomes the Core; ${nm} becomes a Strengthen.`);
+        yield* this.note({ k: 'animate', card: c.def.id, core: t.def.id });
         return;
       }
       case 'potion': {
@@ -532,8 +529,8 @@ export class Game {
         for (const t of got) { const slot = yield* this.placement(pid, t, cr); cr[slot].push(t); this.releasePulled([t]); }
         const wasCore = cr.core === c;
         removeFromCreation(cr, c); this.toDiscard([c]);
-        if (wasCore) { cr.destroyed = true; yield* this.note(`Potion: Placed ${got.length} cards, then discarded itself — it was the Core, so the Cob is destroyed.`, 'bad'); }
-        else yield* this.note(`Potion: Placed ${got.map(x => x.def.name).join(', ')}, then discarded itself.`);
+        if (wasCore) { cr.destroyed = true; yield* this.note({ k: 'potionCore', n: got.length }, 'bad'); }
+        else yield* this.note({ k: 'potion', cards: got.map(x => x.def.id) });
         return;
       }
       case 'raiseDead': {
@@ -546,13 +543,13 @@ export class Game {
         if (oldCore !== c) this.toDiscard([oldCore]);
         cr.core = pick; cr.enh.push(c);
         this.discardPulled();
-        yield* this.note(`Raise Dead: ${pick.def.name} rises as the Core; Raise Dead becomes an Enhance.`);
+        yield* this.note({ k: 'raiseDead', card: pick.def.id });
         return;
       }
       case 'replaceSelfDeck': {
         const t = this.drawTop(); if (!t) return;
         replaceCard(cr, c, t); this.toDiscard([c]);
-        yield* this.note(`${nm} is Replaced by ${t.def.name}.`);
+        yield* this.note({ k: 'replacedBy', card: c.def.id, by: t.def.id });
         return;
       }
       case 'modifyFrom': {
@@ -560,35 +557,35 @@ export class Game {
         for (const t of got) {
           const slot = e.place === 'any' ? yield* this.placement(pid, t, cr) : e.place;
           cr[slot].push(t); this.releasePulled([t]);
-          yield* this.note(`${nm}: ${t.def.name} added as ${SLOT_NAME[slot]}${slot === 'boo' ? '' : ''}.`);
+          yield* this.note({ k: 'addedAs', card: c.def.id, added: t.def.id, slot });
         }
         return;
       }
       case 'healing': {
         const n = this.drawTo(pid, 5);
-        yield* this.note(`${nm}: ${this.pname(pid)} draws ${n} card${n === 1 ? '' : 's'}.`);
+        yield* this.note({ k: 'effectDraw', card: c.def.id, seat: pid, n });
         const hand = this.players[pid].hand;
         if (!hand.length) return;
         const [pick] = yield* this.chooseCards(pid, hand, `${nm}: choose a held card to Replace ${nm}`, 1, 'strong');
         hand.splice(hand.indexOf(pick), 1);
         replaceCard(cr, c, pick); this.toDiscard([c]);
-        yield* this.note(`${nm} is Replaced by ${pick.def.name}.`);
+        yield* this.note({ k: 'replacedBy', card: c.def.id, by: pick.def.id });
         return;
       }
       case 'drawReplace': {
         let n;
         if (e.drawTo) n = this.drawTo(pid, e.drawTo);
         else n = this.draw(pid, e.perCard * cardsOf(cr).length);
-        yield* this.note(`${nm}: ${this.pname(pid)} draws ${n} card${n === 1 ? '' : 's'}, then plays a Replacement.`);
-        return { replaced: yield* this.replacement(cr, pid, {}, nm) };
+        yield* this.note({ k: 'drawReplace', card: c.def.id, seat: pid, n });
+        return { replaced: yield* this.replacement(cr, pid, {}, c.def.id) };
       }
       case 'pullReplace': {
         const got = this.pull(e.perCard ? e.perCard * cardsOf(cr).length : e.n, e.from);
         if (!got.length) return;
         const opts = { pool: got, faceDownUnless: e.faceDownUnless };
         if (e.use === 'any') opts.min = 1; else opts.exact = Math.min(e.use, got.length);
-        yield* this.note(`${nm}: pulls ${got.length} ${e.from === 'discard' ? 'discards' : 'deck cards'} (${got.map(x => x.def.name).join(', ')}).`);
-        return { replaced: yield* this.replacement(cr, pid, opts, nm) };
+        yield* this.note({ k: 'pulls', card: c.def.id, from: e.from === 'discard' ? 'discard' : 'deck', cards: got.map(x => x.def.id) });
+        return { replaced: yield* this.replacement(cr, pid, opts, c.def.id) };
       }
       case 'pullReplaceCard': {
         const got = this.pull(e.n, e.from);
@@ -596,7 +593,7 @@ export class Game {
         const [pick] = yield* this.chooseCards(pid, got, `${nm}: choose a card to Replace ${nm}`, 1, 'strong');
         this.releasePulled([pick]);
         replaceCard(cr, c, pick); this.toDiscard([c]); this.discardPulled();
-        yield* this.note(`${nm} is Replaced by ${pick.def.name}.`);
+        yield* this.note({ k: 'replacedBy', card: c.def.id, by: pick.def.id });
         return;
       }
       case 'kraken': {
@@ -605,7 +602,7 @@ export class Game {
           if (!h.length) continue;
           const [d] = yield* this.chooseCards(o, h, `Kraken: discard a card`, 1, 'weak');
           h.splice(h.indexOf(d), 1); this.toDiscard([d]);
-          yield* this.note(`Kraken: ${this.pname(o)} discards ${d.def.name}.`);
+          yield* this.note({ k: 'kraken', seat: o, card: d.def.id });
         }
         return;
       }
@@ -616,11 +613,11 @@ export class Game {
         this.releasePulled([t]);
         replaceCard(cr, old, t); this.toDiscard([old]);
         if (old === c) cr.resolved.add(t.uid);
-        yield* this.note(`Mending: ${old.def.name} is Replaced by ${t.def.name}.`);
+        yield* this.note({ k: 'mending', card: old.def.id, by: t.def.id });
         return;
       }
       case 'mirrorSwap': {
-        if (cr.role === 'block') { this.swapPending = true; yield* this.note(`${nm}: the Puck and Block swap places!`, 'big'); }
+        if (cr.role === 'block') { this.swapPending = true; yield* this.note({ k: 'swap', card: c.def.id }, 'big'); }
         return;
       }
       case 'rapidDecay': {
@@ -629,7 +626,7 @@ export class Game {
           removeFromCreation(cr, x); this.toDiscard([x]);
           for (const t of this.pull(2, 'deck')) { cr.boo.push(t); this.releasePulled([t]); }
         }
-        if (mods.length) yield* this.note(`${nm}: ${mods.length} Modifier${mods.length > 1 ? 's' : ''} become${mods.length > 1 ? '' : 's'} ${cr.boo.length} Boosts.`);
+        if (mods.length) yield* this.note({ k: 'modsToBoosts', card: c.def.id, n: mods.length, boo: cr.boo.length });
         return;
       }
       case 'scroll': {
@@ -641,7 +638,7 @@ export class Game {
         this.releasePulled(got);
         replaceCard(cr, old, use); this.toDiscard([old]);
         for (const x of got) if (x !== use) { x.faceDown = true; x.playDone = true; cr.boo.push(x); }   // 2026-12-01 (hand rule): Boost, not Draw
-        yield* this.note(`Scroll: ${old.def.name} is Replaced by ${use.def.name}; the other card becomes a Boost.`);
+        yield* this.note({ k: 'scroll', card: old.def.id, by: use.def.id });
         return;
       }
       case 'summonFamiliar': {
@@ -654,7 +651,7 @@ export class Game {
         if (oldCore !== c) this.toDiscard([oldCore]);
         cr.core = pick; cr.enh.push(c);
         this.discardPulled();
-        yield* this.note(`Summon Familiar: ${pick.def.name} becomes the Core; Summon Familiar becomes an Enhance.`);
+        yield* this.note({ k: 'familiar', card: pick.def.id });
         return;
       }
       case 'summonUndead': {
@@ -663,7 +660,7 @@ export class Game {
         const life = got.filter(x => x.def.comp.includes('life'));
         for (const x of life) cr.str.push(x);
         this.releasePulled(life); this.discardPulled();
-        yield* this.note(`Summon Undead reveals ${got.map(x => x.def.name).join(', ')}` + (life.length ? ` — ${life.map(x => x.def.name).join(', ')} rise${life.length > 1 ? '' : 's'} as Strengthen${life.length > 1 ? 's' : ''}.` : ' — none have Life.'));
+        yield* this.note({ k: 'summonUndead', cards: got.map(x => x.def.id), rise: life.map(x => x.def.id) });
         return;
       }
       case 'summoning': {
@@ -685,20 +682,20 @@ export class Game {
           const extra = yield* this.construct(pid, { purpose: 'modifiers', fixedCore: t, role: cr.role, allowHit: true });
           if (extra) { nc.str = extra.str; nc.enh = extra.enh; nc.boo = extra.boo; }
         }
-        yield* this.note(`Summoning: ${describeCreation(nc)}`);
+        yield* this.note({ k: 'summoning', cob: this.cobOf(nc) });
         return { replaced: yield* this.resolvePlay(nc, cr.owner) };
       }
       case 'sword': {
         const earthStr = cr.str.filter(x => compOf(x, null).includes('earth'));
-        if (!earthStr.length) { cr.destroyed = true; yield* this.note(`The Sword has no Earth Strengthen — destroyed!`, 'bad'); return; }
+        if (!earthStr.length) { cr.destroyed = true; yield* this.note({ k: 'swordFails' }, 'bad'); return; }
         for (const x of earthStr) { removeFromCreation(cr, x); this.toDiscard([x]); }
-        yield* this.note(`The Sword is drawn from the stone (${earthStr.length} Earth Strengthen removed).`);
+        yield* this.note({ k: 'sword', n: earthStr.length });
         return;
       }
       case 'treasure': {
         removeFromCreation(cr, c);
         this.players[pid].coll.push(c);
-        yield* this.note(`${this.pname(pid)} Collects the Treasure Chest mid-Rally!`, 'big');
+        yield* this.note({ k: 'chest', seat: pid }, 'big');
         return;
       }
       case 'lich': {
@@ -708,14 +705,14 @@ export class Game {
         removeFromCreation(cr, d); this.toDiscard([d]);
         const got = this.pull(d.def.base, 'discard');
         for (const t of got) { const slot = yield* this.placement(pid, t, cr); cr[slot].push(t); this.releasePulled([t]); }
-        yield* this.note(`Lich: discards ${d.def.name} and raises ${got.length} discard${got.length === 1 ? '' : 's'} as Modifiers.`);
+        yield* this.note({ k: 'lich', card: d.def.id, n: got.length });
         return;
       }
       case 'wish': {
         const helper = yield* this.chooseTarget(pid, 'wish');
         const got = this.pull(5, 'deck');
         if (!got.length) return;
-        yield* this.note(`Wish: ${this.pname(helper)} must build ${this.pname(pid)}'s Replacement from ${got.length} deck cards.`);
+        yield* this.note({ k: 'wish', seat: helper, for: pid, n: got.length });
         const role = cr.role;
         this.discardCreation(cr);
         if (this.pong && this.pong.cr === cr) this.pong.cr = null;
@@ -726,7 +723,7 @@ export class Game {
         nc.owner = pid; nc.role = role;
         if (this.pong && this.pong.cr === null) this.pong.cr = nc;
         if (role === 'block') this.block = nc;
-        yield* this.note(`Wish → ${describeCreation(nc)}`);
+        yield* this.note({ k: 'wishCob', cob: this.cobOf(nc) });
         return { replaced: yield* this.resolvePlay(nc, pid) };
       }
     }
@@ -744,7 +741,7 @@ export class Game {
     if (this.opts.bank) yield* this.bankRound(server, 'start');
     while (!this.over) {
       const hit = yield* this.rally(server, draw);
-      if (hit === 'starved') { yield* this.finishGame('The cards have run out, so the game ends.'); break; }
+      if (hit === 'starved') { yield* this.finishGame('starved'); break; }
       yield* this.endRally(hit);
       server = hit; draw = true;
     }
@@ -758,13 +755,13 @@ export class Game {
     for (let r = 0; r < this.opts.startHand; r++) for (const p of this.players) { p.hand.push(this.drawTop()); yield { type: 'tick', label: 'deal', pid: p.id }; }
     yield { type: 'tick', label: 'checkpoint', title: 'Hands dealt', sub: this.opts.firstServer != null ? 'Next: the first Serve.' : 'Next: everyone reveals a card to see who Serves first.' };
     this.discard.push(this.deck.pop());
-    yield* this.note(`New game · ${n} players · ${this.totalCards}-card deck · seed ${this.opts.seed}`, 'sys');
+    yield* this.note({ k: 'newGame', n, deck: this.totalCards, seed: this.opts.seed }, 'sys');
     // the tutorial skips the first-player draw: you Serve first (its plain cards all have Base Power 4, so every draw would tie)
     if (this.opts.firstServer != null && this.players[this.opts.firstServer]) {
       this.firstServer = this.opts.firstServer; this.revealed = null;
       // like the winner of the first-player draw, who keeps the card they revealed, the first server starts with one extra card
       const extra = this.drawTop(); if (extra) { this.players[this.firstServer].hand.push(extra); yield { type: 'tick', label: 'deal', pid: this.firstServer }; }
-      yield* this.note(`${this.pname(this.firstServer)} Serves first and takes an extra card.`, 'big');
+      yield* this.note({ k: 'firstServer', seat: this.firstServer }, 'big');
       if (this.players.some(p => !p.ai)) yield { type: 'tick', label: 'handreview', server: this.firstServer, rally: 1 };
       yield* this.tick('setup');
       return;
@@ -779,7 +776,7 @@ export class Game {
       const low = Math.min(...dealt.map(([, c]) => c.def.base));
       const nextTied = dealt.filter(([, c]) => c.def.base === low).map(([id]) => id);
       yield { type: 'tick', label: 'firstdraw', round, dealt, low, tied: nextTied };
-      yield* this.note('First player draw: ' + dealt.map(([id, c]) => `${this.pname(id)} ${c.def.name} (${c.def.base})`).join(', '));
+      yield* this.note({ k: 'firstDraw', cards: dealt.map(([id, c]) => ({ seat: id, card: c.def.id, base: c.def.base })) });
       tied = dealt.filter(([, c]) => c.def.base === low).map(([id]) => id);
     }
     const first = tied[0];
@@ -788,14 +785,14 @@ export class Game {
     this.players[first].hand.push(won);
     this.toDiscard(revealed.filter(c => c !== won));
     this.firstServer = first; this.revealed = null;
-    yield* this.note(`${this.pname(first)} has the lowest card, takes ${won.def.name} into hand, and Serves first.`, 'big');
+    yield* this.note({ k: 'firstDrawWon', seat: first, card: won.def.id }, 'big');
     if (this.players.some(p => !p.ai)) yield { type: 'tick', label: 'handreview', server: this.firstServer, rally: 1 };
     yield* this.tick('setup');
   }
 
   *rally(server, draw) {
     this.rallyNo++; this.stats.rallies++;
-    yield* this.note(`Rally ${this.rallyNo}`, 'rally', { t: 'rally' });
+    yield* this.note({ k: 'rally', n: this.rallyNo }, 'rally', { t: 'rally' });
     if (this.opts.bank) yield* this.rallyStartBank(server);   // the Bank prototype (Tim, 2026-12-01)
     // Tim (2026-11-26): a pause to look over your hand at the start of every Rally, not only the first.
     // Tim (2026-11-30): if you Serve, the pause comes after your Rally-start draw, so you see the card you drew.
@@ -809,7 +806,7 @@ export class Game {
       if (r && r.hit !== undefined) return r.hit;
       if (this.starved) { this.discardCreation(this.pong && this.pong.cr); this.discardCreation(this.block); this.pong = null; this.block = null; return 'starved'; }
       if (++count > 150) {
-        yield* this.note('This Rally cannot end — No-Win Rally.', 'sys');
+        yield* this.note({ k: 'noWin' }, 'sys');
         this.stats.noWins++;
         const R = this.pong.to;
         this.discardCreation(this.pong.cr); this.discardCreation(this.block); this.block = null; this.pong = null;
@@ -831,8 +828,8 @@ export class Game {
       const hand = this.players[pid].hand;
       if (!hand.length) {
         const t = this.drawTop();
-        if (!t) { yield* this.note('No cards left anywhere — the Rally is abandoned.', 'sys'); cr = null; }
-        else { cr = newCreation(t, 'pong', pid); yield* this.note(`${this.pname(pid)} has no cards and Serves the top deck card.`); }
+        if (!t) { yield* this.note({ k: 'abandoned' }, 'sys'); cr = null; }
+        else { cr = newCreation(t, 'pong', pid); yield* this.note({ k: 'serveTop', seat: pid }); }
         if (!cr) { this.pong = { cr: newCreation(null, 'pong', pid), from: pid, to: this.other(pid)[0] }; return; }
       } else {
         cr = yield* this.construct(pid, { purpose: 'pong', role: 'pong' });
@@ -840,21 +837,21 @@ export class Game {
       }
       cr.role = 'pong'; cr.owner = pid;
       this.pong = { cr, from: pid, to: null };
-      yield* this.note(`${this.pname(pid)} Cobbles ${describeCreation(cr)} as the Puck.`, 'cast', { t: 'cast', role: 'pong', core: cr.core && cr.core.uid });
+      yield* this.note({ k: 'cobblePuck', seat: pid, cob: this.cobOf(cr) }, 'cast', { t: 'cast', role: 'pong', core: cr.core && cr.core.uid });
       if (cr.cobbled) { delete cr.cobbled; yield* this.personaHooks(pid, 'cobble', { cr, role: 'pong' }); }
       const fin = yield* this.resolvePlay(cr, pid);
       this.pong.cr = fin;
       if (fin.destroyed || !fin.core) {
         this.discardCreation(fin); this.pong = null;
         if (++tries > 8 && !this.players[pid].hand.length) { /* will serve top deck */ }
-        yield* this.note(`The Puck destroyed itself — ${this.pname(pid)} must Cobble again.`, 'bad');
+        yield* this.note({ k: 'puckSelfDestroyed', seat: pid }, 'bad');
         continue;
       }
       break;
     }
     const t = yield* this.chooseTarget(pid, 'serve');
     this.pong.to = t; this.pong.from = pid;
-    yield* this.note(`${this.pname(pid)} Serves at ${this.aimName(t)} (Puck Total Power ${this.calc(this.pong.cr, null, PH.PLAY).power}).`, 'serve', { t: 'serve', from: pid, to: t });
+    yield* this.note({ k: 'serve', seat: pid, aim: this.aimOf(t), power: this.calc(this.pong.cr, null, PH.PLAY).power }, 'serve', { t: 'serve', from: pid, to: t });
     yield* this.tick('serve');
   }
 
@@ -876,7 +873,7 @@ export class Game {
     this.receives++; this.stats.receives++;
     const sig = this.signature();
     if (this.seen.has(sig)) {
-      yield* this.note(`${this.pname(R)} receives the same Puck again with nothing changed — Automatic No-Win Rally.`, 'sys');
+      yield* this.note({ k: 'samePuck', seat: R }, 'sys');
       this.stats.noWins++;
       this.discardCreation(P.cr); this.pong = null;
       yield* this.serve(R, true);
@@ -889,7 +886,7 @@ export class Game {
     if (this.opts.receiveDraw === 'top') {
       yield* this.personaHooks(R, 'receiving', {});
       if (!this.players[R].hand.length) {
-        yield* this.note(`${this.pname(R)} has no cards — Automatic Hit.`, 'bad');
+        yield* this.note({ k: 'autoHit', seat: R }, 'bad');
         return yield* this.takeHit(R);
       }
       if (this.draw(R, 1)) { this.stats.recvDrawn = (this.stats.recvDrawn || 0) + 1; yield { type: 'tick', label: 'deal', pid: R }; }
@@ -905,7 +902,7 @@ export class Game {
       }
     }
     if (!P.cr || !P.cr.core || P.cr.destroyed || selfDestroyed(this, P.cr)) {
-      yield* this.note(`The Puck is gone before ${this.pname(R)} could React — ${this.pname(R)} draws and Serves.`);
+      yield* this.note({ k: 'puckGone', seat: R });
       this.discardCreation(P.cr); this.pong = null;
       yield* this.serve(R, true);
       return {};
@@ -918,15 +915,15 @@ export class Game {
     if (!flags.skipEven) {
       this.step = 2;
       if (!this.players[R].hand.length) {
-        yield* this.note(`${this.pname(R)} has no cards — Automatic Hit.`, 'bad');
+        yield* this.note({ k: 'autoHit', seat: R }, 'bad');
         return yield* this.takeHit(R);
       }
-    } else yield* this.note('Time Skip: Step ② is skipped.');
+    } else yield* this.note({ k: 'timeSkip', steps: [2] });
     // ③ Receiver Reacts
     this.step = 3;
     yield* this.tick('react');
     if (flags.silence) {
-      yield* this.note(`Silence: ${this.pname(R)} cannot React.`, 'bad');
+      yield* this.note({ k: 'silence', seat: R }, 'bad');
       return yield* this.takeHit(R);
     }
     let block;
@@ -936,21 +933,21 @@ export class Game {
       if (!h.length) return yield* this.takeHit(R);
       const c = h.splice(this.rand(h.length), 1)[0];
       block = newCreation(c, 'block', R);
-      yield* this.note(`Lightning Bolt: ${this.pname(R)} must Block with a random card — ${c.def.name}.`);
+      yield* this.note({ k: 'lightning', seat: R, card: c.def.id });
     } else if (this.opts.minCob > 1 && this.players[R].hand.length < this.opts.minCob) {
-      yield* this.note(`${this.pname(R)} can't Cobble a ${this.opts.minCob}-card Block — Take the Hit.`, 'bad');
+      yield* this.note({ k: 'cantBlock', seat: R, n: this.opts.minCob }, 'bad');
       this.stats.minCobHits = (this.stats.minCobHits || 0) + 1;
       return yield* this.takeHit(R);
     } else {
       block = yield* this.construct(R, { purpose: 'block', role: 'block', allowHit: true, pong: P.cr });
       if (!block) {
-        yield* this.note(`${this.pname(R)} chooses to Take the Hit.`);
+        yield* this.note({ k: 'choosesHit', seat: R });
         return yield* this.takeHit(R);
       }
     }
     block.role = 'block'; block.owner = R;
     this.block = block;
-    yield* this.note(`${this.pname(R)} Blocks with ${describeCreation(block)}.`, 'cast', { t: 'cast', role: 'block', R, core: block.core && block.core.uid });
+    yield* this.note({ k: 'cobbleBlock', seat: R, cob: this.cobOf(block) }, 'cast', { t: 'cast', role: 'block', R, core: block.core && block.core.uid });
     if (!flags.randomBlock) yield* this.personaHooks(R, 'cobble', { cr: block, role: 'block' });
     block = yield* this.resolvePlay(block, R);
     this.block = block;
@@ -961,9 +958,9 @@ export class Game {
       this.swapPending = false;
     }
     if (!this.block || this.block.destroyed || !this.block.core) {
-      return yield* this.outcome('blockDestroyed', { why: 'the Block destroyed itself', self: true });
+      return yield* this.outcome('blockDestroyed', { why: { code: 'blockSelf' }, self: true });
     }
-    if (!P.cr.core || P.cr.destroyed) return yield* this.outcome('pongDestroyed', { why: 'the Puck was destroyed' });
+    if (!P.cr.core || P.cr.destroyed) return yield* this.outcome('pongDestroyed', { why: { code: 'puckGone' } });
     yield* this.tick('opposed');
     // ④ Immediate Block effects
     if (!flags.skipEven) {
@@ -977,14 +974,14 @@ export class Game {
         if (r === 'restart') { i = -1; continue; }
         if (r) return yield* this.outcome(r.outcome || r, r);
       }
-    } else yield* this.note('Time Skip: Step ④ is skipped.');
+    } else yield* this.note({ k: 'timeSkip', steps: [4] });
     // ⑤ Unblockable check
     if (!flags.skip5) {
       this.step = 5;
       const { p } = calcPair(this, P.cr, this.block, PH.OPPOSED);
       if (p.unblockable) {
         this.lastPongPower = p.power;
-        return yield* this.outcome('unblockable', { why: 'the Puck is Unblockable' });
+        return yield* this.outcome('unblockable', { why: { code: 'unblockable' } });
       }
     }
     // ⑥ Cobs Collide
@@ -994,16 +991,16 @@ export class Game {
       const r = collideResult(this, P.cr, this.block);
       for (const [i, n] of r.notes.entries()) yield* this.note(n, 'info', i === 0 ? { t: 'collide' } : null);
       if (!r.notes.length) this.anim = { t: 'collide' };
-      if (r.pd && r.bd) return yield* this.outcome('both', { why: 'they Collide' });
-      if (r.pd) return yield* this.outcome('pongDestroyed', { why: 'Collide', bondDone: true });
-      if (r.bd) return yield* this.outcome('blockDestroyed', { why: 'Collide', bondDone: true });
-    } else yield* this.note('Time Skip: Step ⑥ is skipped.');
+      if (r.pd && r.bd) return yield* this.outcome('both', { why: { code: 'collideBoth' } });
+      if (r.pd) return yield* this.outcome('pongDestroyed', { why: { code: 'collide' }, bondDone: true });
+      if (r.bd) return yield* this.outcome('blockDestroyed', { why: { code: 'collide' }, bondDone: true });
+    } else yield* this.note({ k: 'timeSkip', steps: [6] });
     // ⑦ Power vs Power
     this.step = 7;
     const pv = powerVsPower(this, P.cr, this.block, collideSkipped ? PH.OPPOSED : PH.PVP);
     this.lastPongPower = pv.pp;
-    yield* this.note(`Power vs. Power: Puck ${pv.pp} vs Block ${pv.bp} Total Power.`, 'pvp', { t: 'clash', win: pv.pp > pv.bp ? 'pong' : pv.bp > pv.pp ? 'block' : 'tie' });
-    return yield* this.outcome(pv.outcome, { why: `${pv.bp} vs ${pv.pp}`, collide: true });
+    yield* this.note({ k: 'pvp', pp: pv.pp, bp: pv.bp }, 'pvp', { t: 'clash', win: pv.pp > pv.bp ? 'pong' : pv.bp > pv.pp ? 'block' : 'tie' });
+    return yield* this.outcome(pv.outcome, { why: { bp: pv.bp, pp: pv.pp }, collide: true });
   }
 
   *incoming(P, c, e, handler, flags) {
@@ -1012,19 +1009,19 @@ export class Game {
       case 'inReplaceCore': {
         const t = this.drawTop(); if (!t || !P.cr.core) return;
         const old = P.cr.core; replaceCard(P.cr, old, t); this.toDiscard([old]); t.playDone = true;
-        yield* this.note(`${nm}: the Puck's Core ${old.def.name} is Replaced by ${t.def.name} from the deck.`);
+        yield* this.note({ k: 'puckCoreReplaced', card: c.def.id, old: old.def.id, by: t.def.id });
         return old === c ? 'replaced' : undefined;
       }
       case 'inModify': {
         if (e.if && !e.if(calc(this, P.cr, null, PH.PLAY).view, null)) return;
         const got = this.pull(e.n, e.from);
         for (const t of got) { if (e.place === 'boo') { t.faceDown = true; } t.playDone = true; P.cr[e.place].push(t); this.releasePulled([t]); }
-        if (got.length) yield* this.note(`${nm}: the Puck is ${e.place === 'boo' ? 'Boosted' : 'Strengthened'} from the ${e.from === 'deck' ? 'deck' : 'discards'} (${got.length}).`);
+        if (got.length) yield* this.note({ k: 'puckAdded', card: c.def.id, place: e.place === 'boo' ? 'boo' : 'str', from: e.from === 'deck' ? 'deck' : 'discard', n: got.length });
         return;
       }
       case 'randomBlock': flags.randomBlock = true; return;
       case 'silence': flags.silence = true; return;
-      case 'timeSkipIn': flags.skipEven = true; yield* this.note('Time Skip: Steps ②, ④ and ⑥ will be skipped.'); return;
+      case 'timeSkipIn': flags.skipEven = true; yield* this.note({ k: 'timeSkipWill', steps: [2, 4, 6] }); return;
       case 'chaos':
       case 'fairy': {
         const mods = P.cr.str.concat(P.cr.enh, P.cr.boo);
@@ -1034,14 +1031,14 @@ export class Game {
         const en = this.takeFrom(enhSrc), st = this.takeFrom(strSrc);
         if (en) P.cr.enh.push(en);
         if (st) P.cr.str.push(st);
-        yield* this.note(`${nm}: Modifiers discarded; now ${describeCreation(P.cr)}.`);
+        yield* this.note({ k: 'modsDiscarded', card: c.def.id, cob: this.cobOf(P.cr) });
         P.cr = yield* this.resolvePlay(P.cr, handler);
         return;
       }
       case 'boggart': {
         const got = this.pull(5, 'discard');
         if (!got.length) return;
-        yield* this.note(`Boggart: ${this.pname(handler)} pulls ${got.length} discards to build a Replacement Puck.`);
+        yield* this.note({ k: 'boggart', seat: handler, n: got.length });
         P.cr = yield* this.replacement(P.cr, handler, { pool: got, min: 1 }, 'Boggart');
         return 'replaced';
       }
@@ -1049,7 +1046,7 @@ export class Game {
         const n = P.cr.boo.length;
         const got = this.pull(n, 'deck');
         for (const t of got) { P.cr.boo.push(t); this.releasePulled([t]); }
-        if (n) yield* this.note(`Snowball: Boosts doubled (${n} → ${P.cr.boo.length}).`);
+        if (n) yield* this.note({ k: 'snowball', from: n, to: P.cr.boo.length });
         return;
       }
     }
@@ -1062,7 +1059,7 @@ export class Game {
       if (!mods.length || bankRoom(this, R) <= 0) return;
       const [t] = yield* this.chooseCards(R, mods, `${c.def.name}: choose a Modifier of the Puck to Bank`, 1, 'strong');
       removeFromCreation(P.cr, t); bankPut(this, R, t);
-      yield* this.note(`${c.def.name}: ${this.pname(R)} lifts ${t.def.name} off the Puck into their Bank.`, 'info');
+      yield* this.note({ k: 'lift', card: c.def.id, seat: R, lifted: t.def.id }, 'info');
       return;
     }
     const nm = c.def.name;
@@ -1075,18 +1072,18 @@ export class Game {
         const core = P.cr.core;
         removeFromCreation(P.cr, core);
         this.block.str.push(core);   // 2026-12-01 (hand rule): Placed as a Strengthen of this Block, not drawn
-        yield* this.note(`Charm: the Puck's Core (${core.def.name}) is Placed as a Strengthen of ${this.pname(R)}'s Block — the Puck is destroyed.`, 'big');
-        return { outcome: 'pongDestroyed', why: 'Charm' };
+        yield* this.note({ k: 'charm', card: core.def.id, seat: R }, 'big');
+        return { outcome: 'pongDestroyed', why: { card: 'Charm' } };
       }
       case 'energyDrain': {
         // 2026-12-01 (hand rule): the draw is capped at this Block's size and repaid by Replaying the Block; the Puck is Destroyed
         const n = this.draw(R, Math.min(Math.floor(opp().p.power / 3), cardsOf(this.block).length));
-        yield* this.note(`Energy Drain: ${this.pname(R)} draws ${n}, destroys the Puck, then Replays this Block.`);
+        yield* this.note({ k: 'energyDrain', seat: R, n });
         this.block = yield* this.replacement(this.block, R, { purpose: 'block' }, 'Energy Drain');
-        if (!this.block || this.block.destroyed) return { outcome: 'both', why: 'Energy Drain' };
-        return { outcome: 'pongDestroyed', why: 'Energy Drain' };
+        if (!this.block || this.block.destroyed) return { outcome: 'both', why: { card: 'Energy Drain' } };
+        return { outcome: 'pongDestroyed', why: { card: 'Energy Drain' } };
       }
-      case 'destroyPong': return { outcome: 'pongDestroyed', why: nm };
+      case 'destroyPong': return { outcome: 'pongDestroyed', why: { card: c.def.id } };
       case 'remove': {   // "Immediate: Remove all cards with visible X from the Puck" — visible = physically visible; taking the Core Destroys the Puck
         const els = e.els, cr = P.cr;
         const hit = c2 => !c2.faceDown && compOf(c2, null).some(x => els.includes(x));
@@ -1096,58 +1093,58 @@ export class Game {
         for (const g of gone) removeFromCreation(cr, g);
         this.toDiscard(gone);
         if (coreHit) {
-          yield* this.note(`${nm}: Removes ${[cr.core, ...gone].map(x => x.def.name).join(', ')} from the Puck — the Core is gone, so the Puck is Destroyed.`, 'big');
-          return { outcome: 'pongDestroyed', why: nm };
+          yield* this.note({ k: 'removesCore', card: c.def.id, cards: [cr.core, ...gone].map(x => x.def.id) }, 'big');
+          return { outcome: 'pongDestroyed', why: { card: c.def.id } };
         }
-        yield* this.note(`${nm}: Removes ${gone.map(x => x.def.name).join(', ')} from the Puck.`);
+        yield* this.note({ k: 'removes', card: c.def.id, cards: gone.map(x => x.def.id) });
         return;
       }
-      case 'polymorph': return { outcome: 'both', why: 'Polymorph' };
+      case 'polymorph': return { outcome: 'both', why: { card: 'Polymorph' } };
       case 'gust': {
-        if (opp().b.power >= 3) return { outcome: 'deflect', why: 'Gust' };
+        if (opp().b.power >= 3) return { outcome: 'deflect', why: { card: 'Gust' } };
         return;
       }
-      case 'redirect': return { outcome: 'redirect', why: nm };
+      case 'redirect': return { outcome: 'redirect', why: { card: c.def.id } };
       case 'commandRedirect': {
-        if (opp().p.view.has('mind')) return { outcome: 'redirect', why: 'Command' };
+        if (opp().p.view.has('mind')) return { outcome: 'redirect', why: { card: 'Command' } };
         return;
       }
-      case 'echo': return { outcome: 'redirect', why: 'Perfect Echo', target: P.from === R ? null : P.from };
+      case 'echo': return { outcome: 'redirect', why: { card: 'Perfect Echo' }, target: P.from === R ? null : P.from };
       case 'wisp': {
         removeFromCreation(this.block, c);
         P.cr.enh.push(c);
-        yield* this.note(`Will-o'-the-Wisp joins the Puck as an Enhance.`);
-        return { outcome: 'redirect', why: "Will-o'-the-Wisp" };
+        yield* this.note({ k: 'wisp' });
+        return { outcome: 'redirect', why: { card: "Will-o'-the-Wisp" } };
       }
       case 'gem': {
         const lifeCards = cardsOf(P.cr).filter(x => !x.faceDown && x.def.comp.includes('life'));
         if (!lifeCards.length) return;
         const coreTaken = lifeCards.includes(P.cr.core);
         for (const x of lifeCards) { removeFromCreation(P.cr, x); this.block.boo.push(x); }
-        yield* this.note(`Gem of Life Stealing: takes ${lifeCards.map(x => x.def.name).join(', ')} from the Puck as Boosts.`);
-        if (coreTaken) { this.toDiscard(cardsOf(P.cr)); P.cr.str = []; P.cr.enh = []; P.cr.boo = []; return { outcome: 'pongDestroyed', why: 'its Core was stolen' }; }
+        yield* this.note({ k: 'gemOfLife', cards: lifeCards.map(x => x.def.id) });
+        if (coreTaken) { this.toDiscard(cardsOf(P.cr)); P.cr.str = []; P.cr.enh = []; P.cr.boo = []; return { outcome: 'pongDestroyed', why: { code: 'coreStolen' } }; }
         return;
       }
       case 'cerberus': {
         const pv = opp().p.view;
-        if (!(pv.has('darkness') && pv.has('life'))) return { outcome: 'pongDestroyed', why: 'Cerberus' };
+        if (!(pv.has('darkness') && pv.has('life'))) return { outcome: 'pongDestroyed', why: { card: 'Cerberus' } };
         return;
       }
-      case 'deflect': return { outcome: 'deflect', why: nm };
-      case 'fogDeflect': return this.block.boo.length ? { outcome: 'deflect', why: 'Fog' } : undefined;
+      case 'deflect': return { outcome: 'deflect', why: { card: c.def.id } };
+      case 'fogDeflect': return this.block.boo.length ? { outcome: 'deflect', why: { card: 'Fog' } } : undefined;
       case 'wallDeflect': {
         const bv = opp().b.view;
-        if (CLASSIC4.every(el => bv.has(el))) return { outcome: 'deflect', why: 'Elemental Wall' };
+        if (CLASSIC4.every(el => bv.has(el))) return { outcome: 'deflect', why: { card: 'Elemental Wall' } };
         return;
       }
       case 'staff': {
         const n = this.draw(R, cardsOf(this.block).length);   // 2026-12-01: per card in this Cob (hand rule)
-        yield* this.note(`Staff of the Arcane: ${this.pname(R)} draws ${n}, then plays a Replacement Block.`);
+        yield* this.note({ k: 'staff', seat: R, n });
         this.block = yield* this.replacement(this.block, R, { purpose: 'block' }, 'Staff of the Arcane');
-        if (!this.block || this.block.destroyed) return { outcome: 'blockDestroyed', why: 'the Replacement destroyed itself' };
+        if (!this.block || this.block.destroyed) return { outcome: 'blockDestroyed', why: { code: 'replacementSelf' } };
         return 'restart';
       }
-      case 'timeSkipIm': flags.skip5 = true; flags.skip6 = true; yield* this.note('Time Skip: Steps ⑤ and ⑥ will be skipped.'); return;
+      case 'timeSkipIm': flags.skip5 = true; flags.skip6 = true; yield* this.note({ k: 'timeSkipWill', steps: [5, 6] }); return;
     }
   }
 
@@ -1170,11 +1167,11 @@ export class Game {
     // outcome-changing effects
     if (o === 'pongDestroyed' && P.cr && P.cr.core && hasEffect(this, P.cr, 'phoenix')) {
       const t = this.takeDiscard(); if (t) P.cr.boo.push(t);
-      yield* this.note(`${effSrc(this, P.cr, 'phoenix')} rises — Boosted with ${t ? t.def.name : 'nothing'} from the discards and Deflected instead!`, 'big'); o = 'deflect'; info.target = null;
+      yield* this.note({ k: 'phoenix', src: effSrc(this, P.cr, 'phoenix'), card: t ? t.def.id : null }, 'big'); o = 'deflect'; info.target = null;
     }
     if (this.block && this.block.core) {
-      if (o === 'pongDestroyed' && hasEffect(this, this.block, 'shield')) { yield* this.note(`${effSrc(this, this.block, 'shield')}: Redirected instead.`); o = 'redirect'; }
-      if ((o === 'pongDestroyed' || o === 'redirect') && hasEffect(this, this.block, 'fog')) { yield* this.note(`${effSrc(this, this.block, 'fog')}: Deflected instead.`); o = 'deflect'; info.target = null; }
+      if (o === 'pongDestroyed' && hasEffect(this, this.block, 'shield')) { yield* this.note({ k: 'insteadRedirect', src: effSrc(this, this.block, 'shield') }); o = 'redirect'; }
+      if ((o === 'pongDestroyed' || o === 'redirect') && hasEffect(this, this.block, 'fog')) { yield* this.note({ k: 'insteadDeflect', src: effSrc(this, this.block, 'fog') }); o = 'deflect'; info.target = null; }
     }
     if (o === 'blockDestroyed' && this.block && this.block.core && this.block.boo.length) {
       if (hasEffect(this, this.block, 'deathWard')) {
@@ -1184,26 +1181,26 @@ export class Game {
         const dw = cardsOf(b).find(c => c.def && c.def.name === 'Death Ward');
         if (dw) removeFromCreation(b, dw);
         this.toDiscard(cardsOf(b)); if (dw) this.players[R].hand.push(dw); this.block = null;
-        yield* this.note(`Death Ward: a Boost is spent, ${this.pname(R)} draws Death Ward back into hand and Replays the Block.`, 'big');
+        yield* this.note({ k: 'deathWard', seat: R }, 'big');
         return yield* this.receive();
       }
       if (hasEffect(this, this.block, 'eternalFlame')) {
         const b = this.block, x = b.boo[0];
         removeFromCreation(b, x); this.toDiscard([x]);
-        yield* this.note(`Eternal Flame: a Boost is spent, and the Puck is destroyed too.`, 'big');   // 2026-12-01 (hand rule): no return to hand
+        yield* this.note({ k: 'eternalFlame' }, 'big');   // 2026-12-01 (hand rule): no return to hand
         o = 'both';
       }
     }
     // Destiny's Bond: "When Destroyed by the Collider, Destroys it too" — only in Collide (Collide Effects are handled in collideResult; this is Power vs Power).
     // Facing Cobs (React → Immediate → Unblockable) have not Collided yet, so an Immediate or On-Play Destruction doesn't count.
     if (o === 'blockDestroyed' && info.collide && this.block && this.block.core && P.cr && P.cr.core && hasEffect(this, this.block, 'bond', PH.COLLIDE)) {
-      yield* this.note(`${effSrc(this, this.block, 'bond', PH.COLLIDE)}: Destroyed by the Collider, so it Destroys the Puck too.`, 'big'); o = 'both';
+      yield* this.note({ k: 'bond', src: effSrc(this, this.block, 'bond', PH.COLLIDE), side: 'block' }, 'big'); o = 'both';
     } else if (o === 'pongDestroyed' && info.collide && P.cr && P.cr.core && this.block && this.block.core && hasEffect(this, P.cr, 'bond', PH.COLLIDE)) {
-      yield* this.note(`${effSrc(this, P.cr, 'bond', PH.COLLIDE)}: Destroyed by the Collider, so it Destroys the Block too.`, 'big'); o = 'both';
+      yield* this.note({ k: 'bond', src: effSrc(this, P.cr, 'bond', PH.COLLIDE), side: 'pong' }, 'big'); o = 'both';
     }
     this.stats.outcomes[o] = (this.stats.outcomes[o] || 0) + 1;
     const oa = Object.assign({ t: 'outcome', o, R }, this.anim && this.anim.t === 'collide' ? { collide: true } : {}); this.anim = null;
-    if (OUTCOME_LABEL[o]) yield* this.note(`${OUTCOME_LABEL[o]}${info.why ? ' (' + info.why + ')' : ''}.`, 'outcome', oa);
+    if (ANNOUNCED_OUTCOMES.has(o)) yield* this.note({ k: 'outcome', o, why: info.why || null }, 'outcome', oa);
     switch (o) {
       case 'both':
       case 'eternal': {
@@ -1224,14 +1221,14 @@ export class Game {
         // success payoff: "On Destroying the Puck, Boost from the discards" — before the Block rolls over into the Puck
         for (const c of visibleCards(b)) for (const e of (EFFECTS[c.def.id] || [])) if (e.k === 'onDestroys') {
           let n = 0; for (let i = 0; i < (e.n || 1); i++) { const t = this.takeFrom(e.from || 'discard'); if (t) { if ((e.place || 'boo') === 'boo') t.faceDown = true; b[e.place || 'boo'].push(t); n++; } }
-          if (n) yield* this.note(`${c.def.name}: On Destroying the Puck — ${(e.place || 'boo') === 'str' ? 'Strengthens' : 'Boosts'} ${n} from the ${e.from === 'deck' ? 'deck' : 'discards'}.`);
+          if (n) yield* this.note({ k: 'onDestroyAdd', card: c.def.id, place: (e.place || 'boo') === 'str' ? 'str' : 'boo', n, from: e.from === 'deck' ? 'deck' : 'discard' });
         }
         b.role = 'pong';
         this.pong = { cr: b, from: R, to: null };
         yield* this.tick('outcome');
         const t = yield* this.chooseTarget(R, 'newPong');
         this.pong.to = t;
-        yield* this.note(`${this.pname(R)}'s Block becomes the new Puck, sent at ${this.aimName(t)}.`, 'serve', { t: 'serve', from: R, to: t });
+        yield* this.note({ k: 'rollover', seat: R, aim: this.aimOf(t) }, 'serve', { t: 'serve', from: R, to: t });
         return {};
       }
       case 'redirect':
@@ -1244,7 +1241,7 @@ export class Game {
           if (top) {
             const slot = this.opts.momentum === 'choose' ? yield* this.placement(R, top, P.cr) : 'boo';
             P.cr[slot].push(top);
-            yield* this.note(this.opts.momentum === 'choose' ? `${this.pname(R)} adds ${top.def.name} to the Puck as ${SLOT_NAME[slot] === 'Boost' ? 'a Boost' : 'a' + (slot === 'enh' ? 'n ' : ' ') + SLOT_NAME[slot]}.` : 'The Puck picks up speed: the top deck card joins it as a Boost.');
+            yield* this.note(this.opts.momentum === 'choose' ? { k: 'momentumChoose', seat: R, card: top.def.id, slot } : { k: 'momentum' });
           }
         }
         let t;
@@ -1253,7 +1250,7 @@ export class Game {
         else t = yield* this.chooseTarget(R, 'redirect');
         this.discardCreation(this.block); this.block = null;
         P.from = R; P.to = t;
-        yield* this.note(`The Puck flies to ${this.aimName(t)}.`, 'serve', { t: o, from: R, to: t });
+        yield* this.note({ k: 'flies', aim: this.aimOf(t) }, 'serve', { t: o, from: R, to: t });
         yield* this.tick('outcome');
         return {};
       }
@@ -1266,11 +1263,11 @@ export class Game {
     if (!P.cr || !P.cr.core) return;
     const effs = activeEffects(P.cr, PH.PVP, null);
     for (const e of effs) {
-      if (e.k === 'hydra') { const t = this.drawTop(); if (t) { P.cr.boo.push(t); yield* this.note(`${e.src ? e.src.def.name : 'Hydra'} grows — Boosted with a deck card.`); } }
-      if (e.k === 'phoenixBoost') { const t = this.takeDiscard(); if (t) { P.cr.boo.push(t); yield* this.note('Phoenix feeds — Boosted with a discard.'); } }
+      if (e.k === 'hydra') { const t = this.drawTop(); if (t) { P.cr.boo.push(t); yield* this.note({ k: 'hydra', src: e.src ? e.src.def.id : 'Hydra' }); } }
+      if (e.k === 'phoenixBoost') { const t = this.takeDiscard(); if (t) { P.cr.boo.push(t); yield* this.note({ k: 'phoenixFeeds' }); } }
       if (e.k === 'spark' && this.block) {
         const bc = cardsOf(this.block); P.cr.boo.push(...bc); this.block = null;
-        yield* this.note(`Spark catches — the Block's ${bc.length} card${bc.length > 1 ? 's' : ''} become Boosts.`);
+        yield* this.note({ k: 'spark', n: bc.length });
       }
     }
   }
@@ -1293,11 +1290,11 @@ export class Game {
       if (this.opts.bankArena === 'run' && p.bank.length) {
         const n = p.bank.length; for (const b of p.bank.splice(0)) this.discardCreation(b);
         this.stats.bankRun = (this.stats.bankRun || 0) + n;
-        yield* this.note(`Run on the Bank: ${p.name} Takes the Hit and Spends their whole Bank (${n}).`, 'bad');
+        yield* this.note({ k: 'bankRun', seat: p.id, n }, 'bad');
       }
       if (p.kit === 'purse' && p.hand.length && bankRoom(this, R) > 0) {
         const yes = yield* this.choose(R, 'Purse (Kit): On Take the Hit, Bank a card from your hand?', [{ label: 'Yes', value: true }, { label: 'No', value: false }], 'optional:purse');
-        if (yes) yield* this.bankDeposit(R, 'Purse', 'bank');
+        if (yes) yield* this.bankDeposit(R, 'Purse', 'bank', { kit: 'purse' });
       }
     }
     const P = this.pong;
@@ -1305,10 +1302,10 @@ export class Game {
     this.lastPongPower = null;
     if (this.block) { this.discardCreation(this.block); this.block = null; }
     if (power > 0) {
-      yield* this.note(`${this.pname(R)} Takes the Hit (Puck Total Power ${power}). The Rally is over!`, 'hit', { t: 'hit', R });
+      yield* this.note({ k: 'hit', seat: R, power }, 'hit', { t: 'hit', R });
       return { hit: R };
     }
-    yield* this.note(`${this.pname(R)} Takes the Hit — but the Puck has 0 Power, so the Rally continues with ${this.pname(R)} Serving.`);
+    yield* this.note({ k: 'hitZero', seat: R });
     this.discardCreation(P.cr); this.pong = null;
     yield* this.serve(R, true);
     return {};
@@ -1328,7 +1325,7 @@ export class Game {
         [c] = yield* this.chooseCards(id, p.hand, 'Collect a card from your hand', 1, 'collect');
         p.hand.splice(p.hand.indexOf(c), 1);
       } else c = this.drawTop();
-      if (c) { p.coll.push(c); yield* this.note(`${p.name} Collects a card${this.opts.revealCollect ? ' (' + c.def.name + ', ' + c.def.base + ')' : ''}.`); }
+      if (c) { p.coll.push(c); yield* this.note({ k: 'collect', seat: p.id, card: this.opts.revealCollect ? c.def.id : null, base: this.opts.revealCollect ? c.def.base : null }); }
     }
     if (this.opts.bank && !this.opts.bankAfterRefill && !(this.players.some(p => p.coll.length >= this.opts.collectTarget) || (this.opts.rallyLimit && this.rallyNo >= this.opts.rallyLimit))) yield* this.bankRound(this.leftOf(hit, 1), 'end');
     // draw back up to 5: one card at a time, round the table from the hit player's left (not when the game has just been won)
@@ -1352,20 +1349,20 @@ export class Game {
     {
       this.over = true;
       this.step = 0;
-      if (why) yield* this.note(why, 'sys');
+      if (why) yield* this.note({ k: 'gameEnds', why }, 'sys');
       const scores = this.players.map(p => ({ id: p.id, name: p.name, score: p.coll.reduce((a, c) => a + c.def.base, 0), cards: p.coll.length }));
       const top = Math.max(...scores.map(s => s.score));
       this.winners = scores.filter(s => s.score === top).map(s => s.id);
       this.scores = scores;
-      if (this.opts.rallyLimit && this.collectTargetUnmet()) { yield* this.note(`That's the Rally.`, 'rally'); return; }   // a one-Rally game (the tutorial's first stage) has no winner
-      yield* this.note('Game over! ' + scores.map(s => `${s.name} ${s.score}`).join(' · '), 'rally');
-      yield* this.note(`${this.winners.map(id => this.pname(id)).join(' & ')} win${this.winners.length > 1 ? '' : 's'}!`, 'big');
+      if (this.opts.rallyLimit && this.collectTargetUnmet()) { yield* this.note({ k: 'rallyOnly' }, 'rally'); return; }   // a one-Rally game (the tutorial's first stage) has no winner
+      yield* this.note({ k: 'gameOver', scores: scores.map(s => ({ seat: s.id, score: s.score })) }, 'rally');
+      yield* this.note({ k: 'winners', seats: this.winners.slice() }, 'big');
     }
   }
   // ── the Bank's methods (moved here from engine/bank.js) ──
-  aimName(t) { const P = this.pong, B = P && P.bankCob; return B ? `${P.bankOwner === ARENA_SEAT ? "the Arena" : this.pname(t) + "'s"} Banked ${bankCobName(B)}` : this.pname(t); }
   bankCount() { return this.players.reduce((a, p) => a + (p.bank || []).length, 0) + (this.arenaBank || []).length; }
-  *bankDeposit(pid, why, purpose) {
+  // why: the prompt's words; src: what Banks it, for the event ({ persona } · { card } · { kit: 'purse' } · { round: 'start' | 'end' })
+  *bankDeposit(pid, why, purpose, src) {
     const p = this.players[pid];
     if (!p.hand.length || bankRoom(this, pid) <= 0) return false;
     const [c] = yield* this.chooseCards(pid, p.hand, `${why}: choose a card to Bank`, 1, 'bank');
@@ -1373,7 +1370,7 @@ export class Game {
     const blind = yield* this.choose(pid, `Bank ${c.def.name} face up (its Bank lines work) or face down (blind: hidden, no Power and no Effects until revealed)?`, [{ label: 'Face up', value: false }, { label: 'Face down (blind)', value: true }], 'bankFace');
     p.hand.splice(p.hand.indexOf(c), 1); bankPut(this, pid, c, blind);
     this.stats.banked = (this.stats.banked || 0) + 1; if (blind) this.stats.blind = (this.stats.blind || 0) + 1;
-    yield* this.note(`${why}: ${p.name} Banks ${blind ? 'a card face down' : c.def.name}.`, 'cast');
+    yield* this.note({ k: 'deposit', src, seat: pid, card: blind ? null : c.def.id }, 'cast');
     return true;
   }
   // the Bank round (Tim, 2026-12-02): at the start of the game and after each Rally's Collect, round the table,
@@ -1385,7 +1382,7 @@ export class Game {
       const pid = this.leftOf(start, k), p = this.players[pid];
       if (!p.hand.length || bankRoom(this, pid) <= 0) continue;
       const yes = yield* this.choose(pid, `${when === 'start' ? 'Start of the game' : 'End of the Rally'}: Bank a card from your hand? Banked cards stay all game, and can be added to any Cob you Cobble as Modifiers.`, [{ label: 'Bank a card', value: true }, { label: 'No', value: false }], 'bankDeposit:' + when);
-      if (yes) yield* this.bankDeposit(pid, when === 'start' ? 'Start of the game' : 'End of the Rally', 'bank');
+      if (yes) yield* this.bankDeposit(pid, when === 'start' ? 'Start of the game' : 'End of the Rally', 'bank', { round: when });
     }
     if (when === 'end') yield* this.arenaFill();
   }
@@ -1394,8 +1391,8 @@ export class Game {
     if (!['reserve', 'common'].includes(this.opts.bankArena)) return;
     this.arenaBank = this.arenaBank || [];
     const got = [];
-    while (this.arenaBank.length < 3) { const t = this.drawTop(); if (!t) break; t.faceDown = false; this.arenaBank.push(newCreation(t, 'bank', null)); got.push(t.def.name); }
-    if (got.length) yield* this.note(`The Arena Banks ${got.join(', ')}.`, 'info');
+    while (this.arenaBank.length < 3) { const t = this.drawTop(); if (!t) break; t.faceDown = false; this.arenaBank.push(newCreation(t, 'bank', null)); got.push(t.def.id); }
+    if (got.length) yield* this.note({ k: 'arenaBanks', cards: got }, 'info');
   }
   // On Rally Start: from the Server round to the left, each player's persona → Kit → Banked triggers
   *rallyStartBank(server) {
@@ -1422,7 +1419,7 @@ export class Game {
     if (e.k === 'bankDraw') {
       const got = this.draw(pid, e.n || 1);
       if (got) yield { type: 'tick', label: 'deal', pid };
-      yield* this.note(`${c.def.name} (${who}'s Bank) · On Rally Start: ${got ? 'Draws 1' : 'nothing left to Draw'}.`, 'info');
+      yield* this.note({ k: 'bankDraw', card: c.def.id, seat: pid, got: !!got }, 'info');
     } else if (e.k === 'bankHoard') {
       if (bankRoom(this, pid) <= 0) return;
       const yes = yield* this.choose(pid, `${c.def.name} (Banked): Pull ${e.n} from the deck and Bank 1?`, [{ label: 'Yes', value: true }, { label: 'No', value: false }], 'optional:bankHoard');
@@ -1432,45 +1429,45 @@ export class Game {
       const [t] = yield* this.chooseCards(pid, got, `${c.def.name}: choose a card to Bank`, 1, 'strong');
       this.releasePulled(got); bankPut(this, pid, t);
       this.toDiscard(got.filter(x => x !== t));
-      yield* this.note(`${c.def.name} (${who}'s Bank) hoards ${t.def.name}.`, 'info');
+      yield* this.note({ k: 'hoard', card: c.def.id, seat: pid, hoarded: t.def.id }, 'info');
     }
   }
   // a bank shot: a Receive with no On Receive, no-hand check, draw, Incoming or Immediate — straight to Collide,
   // with the Banked card in the Block's place. Only its Bank-marked lines work.
   *bankShot() {
     const P = this.pong, ownerSeat = P.bankOwner, arena = ownerSeat === ARENA_SEAT, B = P.bankCob, shooter = P.from;
-    const list = bankList(this, ownerSeat), ownerName = bankOwnerName(this, ownerSeat);
+    const list = bankList(this, ownerSeat);
     P.bankCob = null; P.bankOwner = null;
     this.receives++; this.stats.receives++; this.stats.bankShots = (this.stats.bankShots || 0) + 1;
     if (arena) this.stats.arenaShots = (this.stats.arenaShots || 0) + 1;
     this.step = 6;
-    yield* this.note(`Bank shot! The Puck hits ${arena ? "the Arena's" : ownerName + "'s"} Banked ${isBlind(B) ? 'face-down card' : bankCobName(B)}.`, 'info');
+    yield* this.note({ k: 'bankShot', owner: arena ? 'arena' : ownerSeat, cob: bankCobOf(B) }, 'info');
     let revealKill = false;
     if (isBlind(B)) {   // revealed when hit, before the Collide: its Power and Bank lines count from here
       delete B.core.bankBlind; this.stats.revealed = (this.stats.revealed || 0) + 1;
-      yield* this.note(`It's revealed: ${B.core.def.name}.`, 'info');
-      for (const e of (EFFECTS[B.core.def.id] || [])) if (e.w === 'KR' && e.k === 'revealDestroy') { revealKill = true; yield* this.note(`${B.core.def.name} · When Revealed: Destroys the Puck!`, 'big'); }
+      yield* this.note({ k: 'revealed', card: B.core.def.id }, 'info');
+      for (const e of (EFFECTS[B.core.def.id] || [])) if (e.w === 'KR' && e.k === 'revealDestroy') { revealKill = true; yield* this.note({ k: 'revealDestroy', card: B.core.def.id }, 'big'); }
     }
     const r = revealKill ? { pd: true, bd: false, notes: [] } : collideResult(this, P.cr, B);
-    for (const n of r.notes) yield* this.note(n.replace(/the Block/g, 'the Banked card'), 'info');
+    for (const n of r.notes) yield* this.note({ ...n, banked: true }, 'info');
     let pd = r.pd, bd = r.bd;
     if (!pd && !bd) {
       const { p: pc, b: bc } = calcPair(this, P.cr, B, PH.PVP);
-      yield* this.note(`Power vs. Power: Puck ${pc.power} vs Banked card ${bc.power} Total Power.`, 'pvp');
+      yield* this.note({ k: 'pvp', pp: pc.power, bp: bc.power, banked: true }, 'pvp');
       if (bc.power > pc.power) pd = true;
       else if (bc.power * 2 < pc.power) bd = true;
     }
     if (bd) {
       list.splice(list.indexOf(B), 1); this.discardCreation(B);
       this.stats.bankSpent = (this.stats.bankSpent || 0) + 1;
-      yield* this.note(`${arena ? "The Arena's" : ownerName + "'s"} Banked ${bankCobName(B)} is Destroyed — Spent to the discard.`, 'bad');
+      yield* this.note({ k: 'bankedDestroyed', owner: arena ? 'arena' : ownerSeat, cob: bankCobOf(B) }, 'bad');
     }
     this.step = 0;
     // the Arena has no seat: a stopped Puck goes back to the shooter, who Serves again; a Deflect is measured from the shooter
     const ref = arena ? shooter : ownerSeat;
     if (pd) {
       this.stats.outcomes.bankStop = (this.stats.outcomes.bankStop || 0) + 1;
-      yield* this.note(`The Bank stops the Puck — ${this.pname(ref)} draws and Serves.`, 'big');
+      yield* this.note({ k: 'bankStops', seat: ref }, 'big');
       this.discardCreation(P.cr); this.pong = null;
       yield* this.tick('outcome');
       yield* this.serve(ref, true);
@@ -1482,10 +1479,10 @@ export class Game {
     const sp = this.personaOf(shooter);
     if (sp && sp.bankKind === 'carom') {   // Carrick: you choose where it goes
       const ex = arena ? [shooter] : [ownerSeat, shooter];
-      if (this.players.length > ex.length) { t = yield* this.chooseTarget(shooter, 'carom', ex); yield* this.note(`${sp.name} (${this.pname(shooter)}) plays the carom.`, 'info'); }
+      if (this.players.length > ex.length) { t = yield* this.chooseTarget(shooter, 'carom', ex); yield* this.note({ k: 'carom', persona: this.players[shooter].persona, seat: shooter }, 'info'); }
     }
     P.from = ref; P.to = t;
-    yield* this.note(`The Puck is Deflected off the Bank to ${this.pname(t)}.`, 'serve', { t: 'deflect', from: arena ? shooter : ownerSeat, to: t });
+    yield* this.note({ k: 'bankDeflect', seat: t }, 'serve', { t: 'deflect', from: arena ? shooter : ownerSeat, to: t });
     yield* this.tick('outcome');
     return {};
   }

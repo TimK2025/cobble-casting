@@ -1,6 +1,7 @@
 // ----- driving the engine ----------------------------------------------------------
 import { AI } from '../ai/basic.js';
 import { toChoice } from '../engine/choices.js';
+import { lineText } from '../narrate/lines.js';
 import {
   $, BEAT, DRAG, RINKS, TABLE, UI, beat, buildSel, esc, humans, placeCard, poolFor, render, renderBuild,
   renderPlayback, renderPrompt
@@ -248,7 +249,7 @@ export function flash(msg) {
 }
 function copyLog() {
   const g = UI.game;
-  const txt = `Cobble Casting playtest · seed ${g.opts.seed} · ${g.players.map(p => p.name + (p.ai ? ' (AI)' : '')).join(', ')} · Card file v2 (5)\n` + g.log.map(l => (l.step ? `[${l.step}] ` : '') + l.text).join('\n');
+  const txt = `Cobble Casting playtest · seed ${g.opts.seed} · ${g.players.map(p => p.name + (p.ai ? ' (AI)' : '')).join(', ')} · Card file v2 (5)\n` + g.log.map(l => (l.step ? `[${l.step}] ` : '') + lineText(g, l)).join('\n');
   const done = () => flash('Log copied.');
   try { navigator.clipboard.writeText(txt).then(done, () => fallbackCopy(txt)); } catch (e) { fallbackCopy(txt); }
 }

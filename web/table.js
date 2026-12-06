@@ -4,8 +4,9 @@
 import { ART, CARD_DATA, EFFECTS, ELEMENTS, FLAVOR, ICONS, STD_T1_RARITY } from '../cards/index.js';
 import { PERSONAS, PERSONA_IDS } from '../engine/personas.js';
 import {
-  DEFS, OUTCOME_LABEL, PH, calc, calcPair, cardsOf, describeCreation, newCreation, selfDestroyed
+  DEFS, PH, calc, calcPair, cardsOf, newCreation, selfDestroyed
 } from '../engine/power.js';
+import { OUTCOME_LABEL, describeCreation, lineRefs, lineText } from '../narrate/lines.js';
 import { isBankCode } from '../engine/bank.js';
 import { SLOT_NAME } from '../engine/game.js';
 import { AI } from '../ai/basic.js';
@@ -769,8 +770,8 @@ function auraHTML(els) {
 }
 // the play-by-play without numbers when the Rink hides Total Power (Pro): who did what, never how much
 function logText(l) {
-  if (helpOn('power')) return l.text;
-  return l.text.replace(/ \((Puck )?Total Power \d+\)/g, '').replace(/Puck \d+ vs Block \d+ Total Power/g, 'Puck vs Block').replace(/ \(\d+ vs \d+\)/g, '');
+  if (helpOn('power')) return lineText(UI.game, l);
+  return lineText(UI.game, l).replace(/ \((Puck )?Total Power \d+\)/g, '').replace(/Puck \d+ vs Block \d+ Total Power/g, 'Puck vs Block').replace(/ \(\d+ vs \d+\)/g, '');
 }
 // ----- Rink level: how much help the table gives (Club → House → Pro); each switch can be changed as an accommodation -----
 export const HELP_KEYS = [
@@ -809,7 +810,7 @@ function creationHTML(cr, res, title, sub) {
   const flags = [];
   if (helpOn('cues') && res && res.unblockable && cr.role === 'pong') flags.push('<span class="flag u">Unblockable</span>');
   const l = currentLine();
-  const lit = helpOn('cues') && l && (cr.role === 'pong' ? /\bPong\b/.test(l.text) : /\bBlock(s|ed)?\b/.test(l.text));
+  const lit = helpOn('cues') && l && (cr.role === 'pong' ? /\bPong\b/.test(lineText(UI.game, l)) : /\bBlock(s|ed)?\b/.test(lineText(UI.game, l)));
   const counts = [cr.str.length && `${cr.str.length} Strengthen`, cr.enh.length && `${cr.enh.length} Enhance`, cr.boo.length && `${cr.boo.length} Boost`].filter(Boolean).join(' · ');
   const pop = res ? `<div class="pp-title">${linkNames(esc(describeCreation(cr)), refsOf(cardsOf(cr)))}</div>${counts ? `<div class="counts">${counts}</div>` : ''}<div class="pp-sub">How the Total Power adds up</div>${powerLine(res, cr)}` : '';
   return `<div class="crea ${cr.role} ${lit ? 'lit' : ''}">${auraHTML(res && res.els)}
@@ -918,9 +919,9 @@ function pickFx(c, l) {
 function firingSet(g, P, B, pRes, bRes) {
   const set = new Set(), l = currentLine();
   UI.firingFx = new Map(); UI.firingNamed = [];
-  if (!l || !l.rally || !g.pong || ['cast', 'serve', 'rally', 'sys'].includes(l.kind) || l.text.includes('[')) return set;
+  if (!l || !l.rally || !g.pong || ['cast', 'serve', 'rally', 'sys'].includes(l.kind) || lineText(UI.game, l).includes('[')) return set;
   const sides = [[P && P.cr, 'pong'], [B, 'block']].filter(([cr]) => cr && cr.core);
-  const names = new Set((l.text.match(NAME_RE) || []));
+  const names = new Set((lineText(UI.game, l).match(NAME_RE) || []));
   for (const [cr, role] of sides) for (const c of [cr.core, ...cr.str, ...cr.enh]) {
     if (!c || c.faceDown || !c.def.fx.length) continue;
     if (names.has(c.def.name)) {
@@ -1421,14 +1422,14 @@ function renderHandCards() {
 function rallySummary(g, lines) {
   const hit = lines.find(l => l.anim && l.anim.t === 'hit');
   if (hit) return `<em class="hit">${esc(g.pname(hit.anim.R))} Took the Hit</em>`;
-  if (lines.some(l => /No-Win Rally/.test(l.text))) return '<em>No-Win Rally</em>';
-  if (lines.some(l => /abandoned/.test(l.text))) return '<em>abandoned</em>';
+  if (lines.some(l => /No-Win Rally/.test(lineText(UI.game, l)))) return '<em>No-Win Rally</em>';
+  if (lines.some(l => /abandoned/.test(lineText(UI.game, l)))) return '<em>abandoned</em>';
   return '';
 }
 function renderLog() {
   const g = UI.game, el = $('#log');
   const last = g.log.length - 1;
-  const line = (l, i) => `<div class="ln k-${l.kind} ${i === last ? 'cur' : ''}">${l.step ? `<i>${l.step}</i>` : ''}<span>${linkNames(esc(logText(l)), l.refs)}</span></div>`;
+  const line = (l, i) => `<div class="ln k-${l.kind} ${i === last ? 'cur' : ''}">${l.step ? `<i>${l.step}</i>` : ''}<span>${linkNames(esc(logText(l)), lineRefs(UI.game, l))}</span></div>`;
   const groups = [];
   g.log.forEach((l, i) => {
     const k = l.rally || 0;
@@ -1456,7 +1457,7 @@ document.addEventListener('toggle', ev => {
 
 // The line being narrated right now, shown above the table and highlighted everywhere it applies
 function currentLine() { const g = UI.game; return g && g.log.length ? g.log[g.log.length - 1] : null; }
-function lineMentions(line, name) { return !!line && new RegExp('(^|[^\\w])' + name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?![\\w])').test(line.text); }
+function lineMentions(line, name) { return !!line && new RegExp('(^|[^\\w])' + name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?![\\w])').test(lineText(UI.game, line)); }
 function renderNow() {
   renderNowBar();
   tutIconAll('#now .now-text, #stageNow .now-text');
@@ -1465,7 +1466,7 @@ function renderNowBar() {
   const l = currentLine(), el = $('#now');
   if (!l) { el.innerHTML = ''; return; }
   el.className = 'nowbar k-' + l.kind;
-  el.innerHTML = `<div class="now-where">${UI.game.rallyNo ? 'Rally ' + UI.game.rallyNo : 'Setup'}${l.step ? ' · ' + BEAT_OF[l.step] : ''}</div><div class="now-text">${linkNames(esc(logText(l)), l.refs)}</div>`;
+  el.innerHTML = `<div class="now-where">${UI.game.rallyNo ? 'Rally ' + UI.game.rallyNo : 'Setup'}${l.step ? ' · ' + BEAT_OF[l.step] : ''}</div><div class="now-text">${linkNames(esc(logText(l)), lineRefs(UI.game, l))}</div>`;
   // phones: the same play-by-play rides in a bar across the top of the screen
   const sn = document.getElementById('stageNow');
   if (sn) { sn.className = 'nowbar k-' + l.kind; sn.innerHTML = el.innerHTML; }

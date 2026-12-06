@@ -45,7 +45,7 @@ function play(setup, seed) {
     const a = AI.answer(g, req);
     res = it.next(BY_VALUE ? a : toChoice(req, a));
   }
-  const ranOut = g.log.some(l => /run out/i.test(typeof l === 'string' ? l : (l.text || '')));
+  const ranOut = g.log.some(l => l.ev && l.ev.k === 'gameEnds' && l.ev.why === 'starved');
   return { rallies: g.stats.rallies, receives: g.stats.receives, winners: g.winners || [], ranOut, over: g.over };
 }
 

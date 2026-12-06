@@ -13,9 +13,10 @@ function load(root, oldStyle) {
 // usage: node sim/compare.mjs <other checkout> — plays the same games on both and compares them move by move
 const A = load(process.argv[2], true);
 // this checkout: its modules, imported as they are (the Game sets its own card switches from its options)
-const { Game } = await import('../engine/game.js'), { AI } = await import('../ai/basic.js');
-const B = { Game, AI, setMonoTraining() {}, setBankCards() {} };
+const { Game } = await import('../engine/game.js'), { AI } = await import('../ai/basic.js'), { lineText, lineRefs } = await import('../narrate/lines.js');
+const B = { Game, AI, setMonoTraining() {}, setBankCards() {}, words: lineText, refs: lineRefs };
 const BASE = { aiLevel: 'clever', deckMode: 'basic60', boostMode: 'per', redrawMods: false, receiveDraw: 'top', minCob: 2, bandRule: 'half', deckAuto: true, deckExtra: 0 };
+const refsSeen = [];   // which card each shared name meant, per line (reported, not compared: events name the card exactly)
 function play(api, cfg, seed) {
   api.setMonoTraining(true); api.setBankCards(!!cfg.bank);
   const players = Array.from({ length: cfg.n }, (_, i) => ({ name: 'P' + i, ai: true, persona: 'random', level: cfg.easy && i % 2 ? 'easy' : undefined }));
@@ -23,12 +24,30 @@ function play(api, cfg, seed) {
   const it = g.run(); let r = it.next(), reqs = [];
   try { while (!r.done) { const q = r.value; if (q.type === 'over') break; if (q.type !== 'tick') reqs.push(q.type + ':' + (q.purpose || q.reason || '') + ':' + JSON.stringify(q.options || null)); r = q.type === 'tick' ? it.next() : it.next(api.AI.answer(g, q)); } }
   catch (e) { return 'ERR ' + e.message; }
-  return JSON.stringify([g.log.map(l => l.text), reqs, g.winners, g.players.map(p => [p.hand.length, p.coll.length, (p.bank || []).length, p.kit]), g.countAll()]);
+  // the play-by-play in words: the other checkout's sentences, or this one's events put into words (they must read the same)
+  const words = api.words ? l => api.words(g, l) : l => l.text;
+  if (api.words) refsSeen.push(g.log.map(l => JSON.stringify(api.refs(g, l)))); else refsSeen.push(g.log.map(l => JSON.stringify(l.refs || null)));
+  return JSON.stringify([g.log.map(words), reqs, g.winners, g.players.map(p => [p.hand.length, p.coll.length, (p.bank || []).length, p.kit]), g.countAll()]);
 }
-let n = 0, same = 0, errs = 0; const diffs = [];
+let n = 0, same = 0, errs = 0, refLines = 0, refDiff = 0; const diffs = [];
+// where two games part: the first log line, else the first request, else the end state
+function firstDiff(a, b) {
+  if (a.startsWith('ERR') || b.startsWith('ERR')) return [a.slice(0, 200), b.slice(0, 200)];
+  const A = JSON.parse(a), B = JSON.parse(b);
+  for (const part of [0, 1]) for (let i = 0; i < Math.max(A[part].length, B[part].length); i++) if (A[part][i] !== B[part][i]) return [`${part ? 'request' : 'line'} ${i}`, A[part][i], B[part][i]];
+  return ['end state', JSON.stringify(A.slice(2)), JSON.stringify(B.slice(2))];
+}
+function pair(cfg, seed) {
+  const a = play(A, cfg, seed), b = play(B, cfg, seed); n++;
+  const [ra, rb] = refsSeen.splice(0); refLines += ra.length; for (let i = 0; i < ra.length; i++) if (ra[i] !== rb[i] && ra[i] !== 'null') refDiff++;
+  if (a.startsWith('ERR') || b.startsWith('ERR')) errs++;
+  if (a === b) same++; else if (diffs.length < 5) diffs.push([JSON.stringify(cfg), seed, ...firstDiff(a, b)]);
+}
 for (const players of [2, 3, 4, 5, 6]) for (const hand of [5, 7]) for (const arena of ['none', 'reserve', 'common', 'run']) for (const cap of [null, 2]) for (const kit of [true, false]) for (const easy of [false, true]) {
   const cfg = { n: players, hand, easy, bank: true, opts: { bank: true, bankCap: cap, bankArena: arena, bankKit: kit } };
-  for (let k = 0; k < 2; k++) { const seed = (Math.imul(n + 7, 2654435761) >>> 0) % 1e9; const a = play(A, cfg, seed), b = play(B, cfg, seed); n++; if (a.startsWith('ERR') || b.startsWith('ERR')) errs++; if (a === b) same++; else if (diffs.length < 3) diffs.push([JSON.stringify(cfg), seed, a.slice(0, 200), b.slice(0, 200)]); }
+  for (let k = 0; k < 2; k++) pair(cfg, (Math.imul(n + 7, 2654435761) >>> 0) % 1e9);
 }
-for (const players of [2, 3, 4]) for (let k = 0; k < 20; k++) { const cfg = { n: players, hand: 5, opts: {} }; const seed = 555 + k * 104729; const a = play(A, cfg, seed), b = play(B, cfg, seed); n++; if (a === b) same++; else diffs.push([JSON.stringify(cfg), seed]); }
-console.log(`${same} of ${n} games identical (logs, every request and its options, final state); errors in ${errs}`); for (const d of diffs) console.log(d);
+for (const players of [2, 3, 4]) for (let k = 0; k < 20; k++) pair({ n: players, hand: 5, opts: {} }, 555 + k * 104729);
+console.log(`${same} of ${n} games identical (logs word for word, every request and its options, final state); errors in ${errs}`);
+console.log(`card links: ${refDiff} of ${refLines} lines name a shared-name card differently from the other checkout's guess`);
+for (const d of diffs) console.log(d);

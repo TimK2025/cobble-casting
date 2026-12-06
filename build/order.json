@@ -12,6 +12,7 @@
  "engine/bank.js",
  "engine/choices.js",
  "engine/game.js",
+ "narrate/lines.js",
  "ai/smart.js",
  "ai/basic.js",
  "web/table.js",

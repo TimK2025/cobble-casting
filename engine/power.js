@@ -289,32 +289,33 @@ export function selfDestroyed(game, cr) {
 export function collideResult(game, pong, block) {
   const { p, b } = calcPair(game, pong, block, PH.COLLIDE);
   let pd = false, bd = false, pByC = false, bByC = false;   // ByC = Destroyed by the Collider (not by itself)
-  const notes = [];
+  const notes = [];   // events, worded by narrate/lines.js
   let sides = [[p, b, 'pong'], [b, p, 'block']];
   if (p.firstStrike !== b.firstStrike) sides = p.firstStrike ? sides : [sides[1], sides[0]];   // First Strike: its Collide Effects first
   const fsOnly = p.firstStrike !== b.firstStrike;
   for (const [me, op, who] of sides) {
     if (fsOnly && (who === 'pong' ? pd : bd)) break;   // struck first and Destroyed: its Collide Effects never happen
     for (const e of me.effs) {
-      const name = e.src.def.name;
-      if (e.k === 'destroys' && (!e.if || e.if(me.view, op.view)) && op.immuneDestroys) { notes.push(`${name} can't Destroy: the ${who === 'pong' ? 'Block' : 'Puck'} is Immune to Destroys`); continue; }
+      const card = e.src.def.id;
+      if (e.k === 'destroys' && (!e.if || e.if(me.view, op.view)) && op.immuneDestroys) { notes.push({ k: 'collide', act: 'immune', card, side: who }); continue; }
       if (e.k === 'destroys' && (!e.if || e.if(me.view, op.view))) {
         if (who === 'pong') bd = bByC = true; else pd = pByC = true;
-        notes.push(`${name} destroys the ${who === 'pong' ? 'Block' : 'Puck'}`);
+        notes.push({ k: 'collide', act: 'destroys', card, side: who });
       }
       if (e.k === 'destroyedBy' && (e.el ? op.view.has(e.el) : e.if(me.view, op.view))) {
         if (who === 'pong') pd = pByC = true; else bd = bByC = true;
-        notes.push(`${name}: the ${who === 'pong' ? 'Puck' : 'Block'} is destroyed`);
+        notes.push({ k: 'collide', act: 'destroyed', card, side: who });
       }
       if (e.k === 'selfDestruct' && (!e.if || e.if(me.view, op.view))) {
         if (who === 'pong') pd = true; else bd = true;
-        notes.push(`${name}: the ${who === 'pong' ? 'Puck' : 'Block'} destroys itself`);
+        notes.push({ k: 'collide', act: 'self', card, side: who });
       }
     }
   }
   // Destiny's Bond: only when Destroyed by the Collider, never when its own Cob destroys itself
-  if (pByC && p.effs.some(e => e.k === 'bond') && !bd && !(fsOnly && b.firstStrike)) { bd = true; notes.push(`${(p.effs.find(e => e.k === 'bond').src || { def: { name: "Destiny's Bond" } }).def.name}: Destroyed by the Collider, so it Destroys the Block too`); }
-  if (bByC && b.effs.some(e => e.k === 'bond') && !pd && !(fsOnly && p.firstStrike)) { pd = true; notes.push(`${(b.effs.find(e => e.k === 'bond').src || { def: { name: "Destiny's Bond" } }).def.name}: Destroyed by the Collider, so it Destroys the Puck too`); }
+  const bondSrc = st => { const e = st.effs.find(e => e.k === 'bond'); return e.src ? e.src.def.id : null; };
+  if (pByC && p.effs.some(e => e.k === 'bond') && !bd && !(fsOnly && b.firstStrike)) { bd = true; notes.push({ k: 'collide', act: 'bond', card: bondSrc(p), side: 'pong' }); }
+  if (bByC && b.effs.some(e => e.k === 'bond') && !pd && !(fsOnly && p.firstStrike)) { pd = true; notes.push({ k: 'collide', act: 'bond', card: bondSrc(b), side: 'block' }); }
   return { pd, bd, p, b, notes };
 }
 
@@ -349,26 +350,11 @@ function powerVsPowerRaw(game, pong, block, phase) {
 }
 
 // the name of the card giving a Cob an Effect (for notes)
-export function effSrc(game, cr, k, phase = PH.PVP) { const e = activeEffects(cr, phase, null).find(e => e.k === k); return e && e.src ? e.src.def.name : k; }
+export function effSrc(game, cr, k, phase = PH.PVP) { const e = activeEffects(cr, phase, null).find(e => e.k === k); return e && e.src ? e.src.def.id : null; }   // the card behind an Effect (null if none)
 export function hasEffect(game, cr, k, phase = PH.PVP, oppV = null) {
   return activeEffects(cr, phase, oppV).some(e => e.k === k);
 }
 
-export function describeCreation(cr) {
-  if (!cr || !cr.core) return '—';
-  const nm = c => c.faceDown ? '(face-down)' : c.def.name;
-  let s = nm(cr.core);
-  const parts = [];
-  if (cr.str.length) parts.push('Str: ' + cr.str.map(nm).join(', '));
-  if (cr.enh.length) parts.push('Enh: ' + cr.enh.map(nm).join(', '));
-  if (cr.boo.length) parts.push(cr.boo.length + ' Boost' + (cr.boo.length > 1 ? 's' : ''));
-  return parts.length ? `${s} [${parts.join(' · ')}]` : s;
-}
-
-export const OUTCOME_LABEL = {
-  pongDestroyed: 'Puck is Destroyed', redirect: 'Puck is Redirected', deflect: 'Puck is Deflected',
-  blockDestroyed: 'Block is Destroyed', both: 'Both Cobs are Destroyed', unblockable: 'Puck is Unblockable',
-};
 // ── the Bank's Power rules (moved here from engine/bank.js) ──
 // a card Banked blind (face down)
 export const isBlind = cob => !!(cob && cob.core && cob.core.bankBlind);
