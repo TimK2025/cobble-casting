@@ -79,7 +79,11 @@ page byte for byte. What the guide asks for, and where it stands:
   Unblockable, whether it destroys itself, and as a Block the forecast outcome and the incoming Puck's Total Power.
   The computer players' Block forecast (`predictOutcome`) lives there too. The build panel and the phone build screen
   show the engine's preview; `narrate/lines.js` words it (`previewText`) and words refusals (`refusalText`).
-  `node sim/preview-check.mjs` checks that preview and the engine agree. The table still works out the Power shown
+  Preview names the Effects still to come that could change the forecast (`couldChange`: Play and Incoming Effects,
+  an On Cobble persona, Gem of Life Stealing, Remove, Staff of the Arcane, Death Ward), and the forecast follows the
+  Rally's steps itself (Time Skips, Unblockable, Eternal Flame, Destiny's Bond, Energy Drain); the computer players
+  keep `predictOutcome`, which their choices are tuned to. `node sim/preview-check.mjs` checks that preview and the
+  engine agree, and that every forecast that missed had named what could change it. The table still works out the Power shown
   on Cobs already on the table and on Banked cards itself.
 - **Wrappers.** All gone (2026-12-05). The Bank's rules are in the `Game` methods, `calc` and `isActive`, its choices
   in `AI`, its display in `render`, `seatHTML`, `renderHand`, `constructInfo` and `openRules`. The Campaign, mid-game

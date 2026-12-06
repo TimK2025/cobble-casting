@@ -199,6 +199,13 @@ export function refusalText(g, req, why) {
   }[why] || 'That answer isn\'t allowed here.';
 }
 
+// the Effects still to come that could change a forecast (preview's couldChange), in words
+const WHEN_WORDS = { play: 'Play Effect', incoming: 'Incoming Effect', immediate: 'Immediate Effect', onCobble: 'On Cobble', destroyed: 'Effect if the Block is Destroyed' };
+export function couldChangeText(list) {
+  const xs = list.map(x => `${x.persona ? persona(x.persona) : cardName(x.card)}'s ${WHEN_WORDS[x.when]}`);
+  return xs.length < 2 ? xs.join('') : xs.slice(0, -1).join(', ') + ' and ' + xs[xs.length - 1];
+}
+
 // a forecast (game.preview) in words, for voice: "Total Power 7, Fire and Life. As a Block: Puck is Redirected (Block 7 vs Puck 9)."
 export function previewText(g, req, pv) {
   if (!pv) return '';
@@ -206,6 +213,7 @@ export function previewText(g, req, pv) {
   if (pv.power != null) out.push(`Total Power ${pv.power}${pv.elements.length ? ', ' + pv.elements.map(EL_NAME_E).join(', ') : ''}${pv.unblockable ? ', Unblockable' : ''}.`);
   if (pv.outcome) out.push(`Forecast: ${OUTCOME_LABEL[pv.outcome]} (Block ${pv.power} vs Puck ${pv.puck.power}${pv.puck.unblockable ? ', the Puck is Unblockable' : ''}).`);
   else if (pv.puck) out.push(`The incoming Puck has Total Power ${pv.puck.power}${pv.puck.unblockable ? ' and is Unblockable' : ''}.`);
+  if (pv.couldChange && pv.couldChange.length) out.push(`Could change this: ${couldChangeText(pv.couldChange)}.`);
   if (pv.selfDestroys) out.push('This Cob would destroy itself.');
   if (pv.why && pv.why !== 'hit') out.push(refusalText(g, req, pv.why));
   return out.join(' ');

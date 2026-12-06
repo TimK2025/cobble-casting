@@ -6,7 +6,7 @@ import { PERSONAS, PERSONA_IDS } from '../engine/personas.js';
 import {
   DEFS, PH, calc, calcPair, cardsOf, newCreation
 } from '../engine/power.js';
-import { OUTCOME_LABEL, describeCreation, lineRefs, lineText } from '../narrate/lines.js';
+import { OUTCOME_LABEL, couldChangeText, describeCreation, lineRefs, lineText } from '../narrate/lines.js';
 import { BEAT_OF } from '../narrate/state.js';
 import { isBankCode } from '../engine/bank.js';
 import { SLOT_NAME } from '../engine/game.js';
@@ -1024,8 +1024,11 @@ function cobInfo(req) {
       if (!helpOn('forecast')) outcome = null;
     } else pred = `${pv.unblockable ? '<div class="pred"><b>Unblockable</b></div>' : ''}${powerLine(res, cr)}`;
   }
+  // Effects still to come (Play, Incoming, some Immediate, an On Cobble persona) that could change the forecast
+  const could = pv && pv.couldChange && pv.couldChange.length ? pv.couldChange : null;
+  if (could && pred) pred += `<div class="pred-could muted small">Could change this: ${linkNames(esc(couldChangeText(could)), null)}.</div>`;
   if (pv && pv.selfDestroys) msg = (msg ? msg + ' ' : '') + 'This Cob would destroy itself.';
-  return { html: `<div class="pp-title">${linkNames(esc(describeCreation(cr)), refsOf(cardsOf(cr)))}</div>${pred}${msg ? `<div class="warn">${msg}</div>` : ''}`, warn: msg, power, outcome, els, res, puck: pv && pv.puck };
+  return { html: `<div class="pp-title">${linkNames(esc(describeCreation(cr)), refsOf(cardsOf(cr)))}</div>${pred}${msg ? `<div class="warn">${msg}</div>` : ''}`, warn: msg, power, outcome, els, res, puck: pv && pv.puck, could };
 }
 
 export function renderPrompt() {

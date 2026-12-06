@@ -10,7 +10,7 @@ import { AI } from '../ai/basic.js';
 const N = Number(process.argv[2] || 10);
 const BASE = { aiLevel: 'clever', deckMode: 'basic60', boostMode: 'per', redrawMods: false, receiveDraw: 'top', minCob: 2, bandRule: 'half', deckAuto: true, deckExtra: 0 };
 const SETUPS = [{ n: 2, opts: {} }, { n: 4, opts: {} }, { n: 3, opts: { bank: true, bankCap: 2, bankArena: 'common', bankKit: true } }];
-const problems = []; let previews = 0, refusals = 0, forecasts = 0, matched = 0;
+const problems = []; let previews = 0, refusals = 0, forecasts = 0, matched = 0, noted = 0, unnoted = 0; const UNNOTED = [];
 const bad = (w, m) => { if (problems.length < 20) problems.push(`${w}: ${m}`); };
 
 for (const su of SETUPS) for (let k = 0; k < N; k++) {
@@ -23,7 +23,7 @@ for (const su of SETUPS) for (let k = 0; k < N; k++) {
       const q = r.value; if (q.type === 'over') break;
       if (q.type === 'tick') {
         const l = g.log[g.log.length - 1];
-        if (pending && q.label === 'note' && l && l.anim && l.anim.t === 'outcome') { forecasts++; if (l.anim.o === pending) matched++; pending = null; }
+        if (pending && q.label === 'note' && l && l.anim && l.anim.t === 'outcome') { forecasts++; if (l.anim.o === pending.o) matched++; else if (pending.could) noted++; else { unnoted++; if (UNNOTED.length < 8) UNNOTED.push(`seed ${seed}: forecast ${pending.o}, happened ${l.anim.o} · ${g.log.slice(pending.at, -1).map(x => x.ev.k).join(', ')}`); } pending = null; }
         r = it.next(); continue;
       }
       let a = AI.answer(g, q);
@@ -39,7 +39,7 @@ for (const su of SETUPS) for (let k = 0; k < N; k++) {
             r = it.next(one); refusals++;
             if (!r.value.rejected || r.value.rejected.why !== pv1.why) bad(`seed ${seed}`, `preview says ${pv1.why}, the engine says ${r.value.rejected && r.value.rejected.why}`);
           }
-          if (q.purpose === 'block') pending = pv.outcome;
+          if (q.purpose === 'block') pending = { o: pv.outcome, could: pv.couldChange.length > 0, at: g.log.length };
         }
       }
       r = it.next(a);
@@ -48,5 +48,6 @@ for (const su of SETUPS) for (let k = 0; k < N; k++) {
   } catch (e) { bad(`seed ${seed}`, 'threw ' + e.stack.split('\n').slice(0, 3).join(' ')); }
 }
 console.log(problems.length ? `Preview check FAILED:\n${problems.join('\n')}` : `Preview check passed: ${previews} previews; the engine took every answer that previewed ok and refused ${refusals} one-card Cobs with the code preview gave`);
-console.log(`Block forecasts that matched what happened: ${matched} of ${forecasts} (${(100 * matched / Math.max(1, forecasts)).toFixed(1)}%)`);
+console.log(`Block forecasts that matched what happened: ${matched} of ${forecasts} (${(100 * matched / Math.max(1, forecasts)).toFixed(1)}%); of the ${forecasts - matched} that didn't, ${noted} said what could change them and ${unnoted} didn't`);
+for (const u of UNNOTED) console.log('  ' + u);
 if (problems.length) process.exit(1);

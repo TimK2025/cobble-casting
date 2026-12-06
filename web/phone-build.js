@@ -2,7 +2,7 @@
 // On a phone, Cobbling opens a full-screen sheet: the incoming Puck at the top, your Cob in the middle with a live forecast,
 // your hand as readable rows below. Tap a hand card to see where it can go (Core / Strengthen / Enhance / Boost, each with
 // what it would do); tap a card in the Cob to move it or take it back. No tooltips or card pop-ups while the sheet is open.
-import { OUTCOME_LABEL } from '../narrate/lines.js';
+import { OUTCOME_LABEL, couldChangeText } from '../narrate/lines.js';
 import { SLOT_NAME } from '../engine/game.js';
 import {
   FX_LABEL, UI, buildSel, constructInfo, esc, fxKind, fxText, helpOn, ic, placeCard, poolFor
@@ -43,7 +43,8 @@ function bsOutcome(r, lead = '') {
   const pow = helpOn('power') ? `${lead ? `<i class="bs-tot">${lead}</i>` : ''}<b>${r.power}</b>` : '';
   const unb = r.res && r.res.unblockable && UI.pending && UI.pending.purpose === 'pong' ? '<span class="bs-o o-unblockable">Unblockable</span>' : '';
   const out = r.outcome && helpOn('forecast') ? `<span class="bs-o o-${r.outcome}">${esc(OUTCOME_LABEL[r.outcome] || r.outcome)}</span>` : '';
-  return pow + out + unb;
+  const could = r.could && (out || pow) ? `<span class="bs-o bs-could" title="${esc('Could change this: ' + couldChangeText(r.could))}">may change</span>` : '';
+  return pow + out + unb + could;
 }
 export function renderBuildSheet() {
   renderBuildSheetCore();

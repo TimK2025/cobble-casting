@@ -33,7 +33,7 @@ export class Game {
     this.deck = []; this.discard = []; this.pulled = [];
     this.pong = null; this.block = null;
     this.log = []; this.step = 0; this.rallyNo = 0; this.receives = 0;
-    this.over = false; this.uid = 0; this.asking = null; this.checks = new WeakMap();
+    this.over = false; this.uid = 0; this.asking = null; this.checks = new WeakMap(); this.flags = {};
     this.stats = { rallies: 0, receives: 0, outcomes: {}, noWins: 0 };
     this.buildDeck();
     // personas: chosen per player, or 'random' (dealt from the personas no one else chose)
@@ -266,7 +266,8 @@ export class Game {
   // the table as one seat sees it (engine/view.js); seat null = a spectator
   view(seat = null) { return view(this, seat); }
   // what a Cob answer to a construct request would be: { ok, why, power, unblockable, elements, selfDestroys,
-  // outcome (a Block: the forecast), puck (a Block: the incoming Puck's Total Power) } (engine/preview.js)
+  // outcome (a Block: the forecast), puck (a Block: the incoming Puck's Total Power), couldChange (Effects still to come
+  // that could change it: [{ card, when } | { persona, when }]) } (engine/preview.js)
   preview(req, ans) { const c = this.checks.get(req); return c ? preview(this, req, ans, c.pool, c.opts) : null; }
   calc(cr, oppV = null, phase = PH.PLAY) { return calc(this, cr, oppV, phase); }
 
@@ -490,7 +491,7 @@ export class Game {
       nc = newCreation(t, role, pid);
       yield* this.note({ k: 'replaceFromDeck', seat: pid, card: t.def.id });
     } else {
-      nc = yield* this.construct(pid, { ...opts, purpose: opts.purpose || 'replace', role });
+      nc = yield* this.construct(pid, { ...opts, purpose: opts.purpose || 'replace', role, replacing: why });   // replacing: the card it replaces for (preview reads it)
       if (!nc) { const t = pool.shift(); nc = newCreation(t, role, pid); }
       else nc.cobbled = true;
     }
@@ -889,7 +890,7 @@ export class Game {
       return {};
     }
     this.seen.add(sig);
-    const flags = {};
+    const flags = {}; this.flags = flags;   // this Receive's Time Skips etc., public (each was announced); preview reads them
     // Receiving (Tim, 2026-11-28, rule receiveDraw 'top'): On Receive first — the window where a
     // teammate could give cards to an empty-handed Receiver — then the no-hand check, then Draw 1, then Incoming
     if (this.opts.receiveDraw === 'top') {

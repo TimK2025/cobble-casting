@@ -142,6 +142,7 @@ main.table { overflow-y: auto; min-width: 0; display: flex; flex-direction: colu
 .pred b { font-size: 17px; }
 .pred em { font-style: normal; color: var(--ink-dim); font-size: 13px; display: inline-flex; gap: 6px; flex-wrap: wrap; align-items: center; }
 .pred.o-pongDestroyed b, .pred.o-redirect b { color: var(--verdigris); }
+.pred-could { margin: 4px 2px 0; }
 .pred.o-deflect b, .pred.o-both b { color: var(--gild); }
 .pred.o-blockDestroyed b { color: var(--danger); }
 .warn { color: var(--danger); font-size: 13px; }
@@ -942,6 +943,7 @@ body.buildsheet.bs-peek #buildSheet .bs-head { pointer-events: auto; background:
 .bs-lab { display: flex; align-items: center; gap: 8px; margin: 10px 0 6px; font-size: 13px; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-dim); }
 .bs-lab b, .bs-pp { font-size: 22px; letter-spacing: 0; color: var(--ink); font-variant-numeric: tabular-nums; }
 .bs-o { font-size: 13px; letter-spacing: .04em; text-transform: none; padding: 2px 8px; border-radius: 99px; background: var(--felt-3); color: var(--ink); }
+.bs-o.bs-could { background: transparent; border: 1px dashed var(--ink-dim); color: var(--ink-dim); }
 .bs-o.o-pongDestroyed, .bs-o.o-redirect { background: #1f5a48; } .bs-o.o-deflect, .bs-o.o-both { background: #5a4a1f; } .bs-o.o-blockDestroyed, .bs-o.o-unblockable { background: #6a2530; }
 .bs-puck { border-left: 4px solid var(--ember); padding-left: 8px; }
 .bs-cob { border-left: 4px solid var(--verdigris); padding-left: 8px; }

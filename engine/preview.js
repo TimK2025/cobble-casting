@@ -4,10 +4,12 @@
 // preview(game, req, answer): what a Cob answer to a construct request would be, before it is sent: whether the
 // engine would take it (and why not), its Total Power and Elements, and as a Block, the forecast outcome. Every
 // front end (the table, the phone build screen, voice) asks this instead of working the numbers out itself.
-// Play Effects (draws, pulls, Replacements) happen after Cobbling, so a forecast leaves them out.
-import { CLASSIC4 } from '../cards/index.js';
+// Play Effects (draws, pulls, Replacements) happen after Cobbling, so a forecast leaves them out; it names them
+// instead (couldChange), so a front end can say the forecast may change.
+import { CLASSIC4, EFFECTS } from '../cards/index.js';
+import { PERSONAS } from './personas.js';
 import {
-  PH, activeImmediates, calc, calcPair, collideResult, hasEffect, newCreation, powerVsPower, selfDestroyed
+  PH, activeImmediates, calc, calcPair, collideResult, hasEffect, newCreation, powerVsPower, selfDestroyed, visibleCards
 } from './power.js';
 
 export function predictOutcome(game, pong, block) {
@@ -41,6 +43,54 @@ export function predictOutcome(game, pong, block) {
   return o;
 }
 
+// The forecast a player sees: the Rally's steps as the engine runs them, including what predictOutcome leaves out
+// for the computer players (whose choices are tuned to it): this Receive's Time Skips, Time Skip on the Block,
+// Unblockable as its own result, Eternal Flame, Destiny's Bond in Power vs Power, and a Replacement Block for
+// Energy Drain (the Puck is Destroyed whatever the new Block is). notes collects what it can't foresee.
+function forecastOutcome(game, req, pong, block, notes) {
+  const flags = game.flags || {};
+  let o = null, skip5 = !!flags.skip5, skip6 = !!flags.skip6, collide = false;
+  if (req.replacing === 'Energy Drain') o = selfDestroyed(game, block) ? 'both' : 'pongDestroyed';
+  if (!o && !flags.skipEven) {
+    for (const [c, e] of activeImmediates(block)) {
+      const { p, b } = calcPair(game, pong, block, PH.OPPOSED);
+      if (e.k === 'timeSkipIm') { skip5 = skip6 = true; continue; }
+      if (e.k === 'redirect' || e.k === 'echo' || e.k === 'wisp') o = 'redirect';
+      else if (e.k === 'commandRedirect' && p.view.has('mind')) o = 'redirect';
+      else if (e.k === 'destroyPong' || e.k === 'energyDrain') o = 'pongDestroyed';
+      else if (e.k === 'charm' && p.view.has('mind')) o = 'pongDestroyed';
+      else if (e.k === 'polymorph') o = 'both';
+      else if (e.k === 'gust' && b.power >= 3) o = 'deflect';
+      else if (e.k === 'deflect' || (e.k === 'fogDeflect' && block.boo.length) || (e.k === 'wallDeflect' && CLASSIC4.every(el => b.view.has(el)))) o = 'deflect';
+      else if (e.k === 'cerberus' && !(p.view.has('darkness') && p.view.has('life'))) o = 'pongDestroyed';
+      if (o) break;
+      if (IMMEDIATE_UNSEEN.has(e.k)) notes.push({ card: c.def.id, when: 'immediate' });
+    }
+  }
+  if (!o) {
+    if (selfDestroyed(game, block)) return 'blockDestroyed';
+    if (!skip5 && calcPair(game, pong, block, PH.OPPOSED).p.unblockable) return 'unblockable';
+    const collideSkipped = flags.skipEven || skip6;
+    if (!collideSkipped) {
+      const col = collideResult(game, pong, block);
+      if (col.pd && col.bd) return 'both';
+      if (col.pd) o = 'pongDestroyed'; else if (col.bd) o = 'blockDestroyed';
+    }
+    if (!o) { o = powerVsPower(game, pong, block, collideSkipped ? PH.OPPOSED : PH.PVP).outcome; collide = true; }
+  }
+  // the "instead" Effects, in the order the engine applies them (Game.resolveOutcome)
+  if (o === 'pongDestroyed' && hasEffect(game, pong, 'phoenix')) o = 'deflect';
+  if (o === 'pongDestroyed' && hasEffect(game, block, 'shield')) o = 'redirect';
+  if ((o === 'pongDestroyed' || o === 'redirect') && hasEffect(game, block, 'fog')) o = 'deflect';
+  if (o === 'blockDestroyed' && block.boo.length) {
+    if (hasEffect(game, block, 'deathWard')) { const c = visibleCards(block).find(x => x.def.name === 'Death Ward'); notes.push({ card: c ? c.def.id : 'Death Ward', when: 'destroyed' }); }
+    else if (hasEffect(game, block, 'eternalFlame')) o = 'both';
+  }
+  if (collide && o === 'blockDestroyed' && hasEffect(game, block, 'bond', PH.COLLIDE)) o = 'both';
+  else if (collide && o === 'pongDestroyed' && hasEffect(game, pong, 'bond', PH.COLLIDE)) o = 'both';
+  return o;
+}
+
 // the Cob an answer describes, whether or not the engine would take it (null without a Core, or naming a card
 // that isn't on offer). It belongs to the asking player and takes the role it would be played in.
 export function cobFromAnswer(req, pool, ans) {
@@ -55,12 +105,38 @@ export function cobFromAnswer(req, pool, ans) {
   return cr;
 }
 
+// Effects that happen after Cobbling and before the result, which the forecast can't see: they draw, pull, choose or
+// change the Cob. Each one could change the forecast, so preview names it:
+//  - this Cob's Play Effects (On Play, Play), and for a Puck its Incoming Effects (they happen when it arrives);
+//  - for a Block, Immediate Effects whose result can't be worked out ahead (Gem of Life Stealing, Remove, Staff of the
+//    Arcane) and Death Ward (a Destroyed Block is Replayed), named by forecastOutcome;
+//  - the player's own persona, when it acts On Cobble in this position (and its Element condition is met).
+const IMMEDIATE_UNSEEN = new Set(['gem', 'remove', 'staff']);
+const PERSONA_NEEDS = { calida: 'fire' };
+function couldChange(game, req, cr, view) {
+  const out = [], seen = new Set();
+  const add = x => { const key = JSON.stringify(x); if (!seen.has(key)) { seen.add(key); out.push(x); } };
+  for (const c of visibleCards(cr)) {
+    if (c.playDone) continue;
+    for (const e of EFFECTS[c.def.id] || []) {
+      if (e.w === 'PL' || e.w === 'OP') add({ card: c.def.id, when: 'play' });
+      else if (e.w === 'IN' && cr.role === 'pong') add({ card: c.def.id, when: 'incoming' });
+    }
+  }
+  const p = game.players[req.player], id = p && p.persona, pe = id && PERSONAS[id];
+  if (pe && pe.hook === 'cobble' && (!pe.pos || pe.pos === cr.role)) {
+    const need = (pe.eff && pe.eff.with) || PERSONA_NEEDS[id];
+    if (!need || view.has(need)) add({ persona: id, when: 'onCobble' });
+  }
+  return out;
+}
+
 const elementsOf = els => Object.keys(els || {}).filter(k => k !== 'power' && els[k] > 0);   // Raw Power isn't an Element
 
 // pool and opts: what the engine checks this request's answers against (Game.construct keeps them for preview)
 export function preview(game, req, ans, pool, opts) {
   const why = ans && ans.takeHit ? (req.allowHit ? null : 'no-take-hit') : (v => (typeof v === 'string' ? v : null))(game.validate(ans, pool, opts));
-  const out = { ok: !why, why, power: null, unblockable: false, elements: [], selfDestroys: false, outcome: null, puck: null };
+  const out = { ok: !why, why, power: null, unblockable: false, elements: [], selfDestroys: false, outcome: null, puck: null, couldChange: [] };
   const cr = cobFromAnswer(req, pool, ans), P = game.pong && game.pong.cr;
   if (!cr) {
     // no Cob yet: a Block request still tells the incoming Puck's Total Power
@@ -71,12 +147,13 @@ export function preview(game, req, ans, pool, opts) {
   if (cr.role === 'block' && P && P.core) {
     // Total Powers as they meet in Power vs Power
     const { p, b } = calcPair(game, P, cr, PH.PVP);
-    Object.assign(out, { power: b.power, unblockable: !!b.unblockable, elements: elementsOf(b.els), outcome: predictOutcome(game, P, cr), puck: { power: p.power, unblockable: !!p.unblockable } });
-    out.res = b;
+    const notes = [];
+    Object.assign(out, { power: b.power, unblockable: !!b.unblockable, elements: elementsOf(b.els), outcome: forecastOutcome(game, req, P, cr, notes), puck: { power: p.power, unblockable: !!p.unblockable } });
+    out.res = b; out.couldChange = couldChange(game, req, cr, b.view).concat(notes);
   } else {
     const r = calc(game, cr, null, PH.PLAY);
     Object.assign(out, { power: r.power, unblockable: !!r.unblockable, elements: elementsOf(r.els) });
-    out.res = r;
+    out.res = r; out.couldChange = couldChange(game, req, cr, r.view);
   }
   // res: the full power breakdown, for a front end that shows how the total adds up (not plain data)
   Object.defineProperty(out, 'res', { enumerable: false });
