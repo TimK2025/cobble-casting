@@ -115,6 +115,7 @@ export function eventText(g, e) {
     case 'newGame': return `New game · ${e.n} players · ${e.deck}-card deck · seed ${e.seed}`;
     case 'firstServer': return `${P(e.seat)} Serves first and takes an extra card.`;
     case 'firstDraw': return 'First player draw: ' + e.cards.map(d => `${P(d.seat)} ${N(d.card)} (${d.base})`).join(', ');
+    case 'firstDrawPaid': return `${P(e.seat)} has the lowest card and Serves first, taking ${e.cards.length ? e.cards.map(c => (c == null ? 'a card from the deck' : N(c))).join(' and ') : 'no extra card'}.`;
     case 'firstDrawWon': return `${P(e.seat)} has the lowest card, takes ${N(e.card)} into hand, and Serves first.`;
     case 'rally': return `Rally ${e.n}`;
     case 'noWin': return 'This Rally cannot end — No-Win Rally.';

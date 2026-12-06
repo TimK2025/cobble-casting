@@ -792,10 +792,25 @@ export class Game {
     const first = tied[0];
     const won = last[first];
     yield { type: 'tick', label: 'firstwin', pid: first, card: won };
-    this.players[first].hand.push(won);
-    this.toDiscard(revealed.filter(c => c !== won));
-    this.firstServer = first; this.revealed = null;
-    yield* this.note({ k: 'firstDrawWon', seat: first, card: won.def.id }, 'big');
+    const pay = this.opts.firstPay || 'revealed';
+    if (pay === 'revealed') {
+      this.players[first].hand.push(won);
+      this.toDiscard(revealed.filter(c => c !== won));
+      this.firstServer = first; this.revealed = null;
+      yield* this.note({ k: 'firstDrawWon', seat: first, card: won.def.id }, 'big');
+    } else {
+      // test rules (first-Server draw test, 2026-12-06): what the first Server gets instead of their revealed card.
+      // 'best' the highest revealed card · 'top' one card from the deck · 'top2' two · 'none' nothing ·
+      // 'both' their revealed card and one from the deck
+      const keep = pay === 'best' ? [revealed.reduce((a, c) => (c.def.base > a.def.base ? c : a))] : pay === 'both' ? [won] : [];
+      this.toDiscard(revealed.filter(c => !keep.includes(c)));
+      this.revealed = null;
+      const n = pay === 'top' || pay === 'both' ? 1 : pay === 'top2' ? 2 : 0;
+      for (let i = 0; i < n; i++) { const t = this.drawTop(); if (t) keep.push(t); }
+      this.players[first].hand.push(...keep);
+      this.firstServer = first;
+      yield* this.note({ k: 'firstDrawPaid', seat: first, cards: keep.map(c => (keep.indexOf(c) < keep.length - n ? c.def.id : null)) }, 'big');
+    }
     if (this.players.some(p => !p.ai)) yield { type: 'tick', label: 'handreview', server: this.firstServer, rally: 1 };
     yield* this.tick('setup');
   }
