@@ -20,3 +20,17 @@ Why (game's rule, by position after the first Server; 0 = the first Server):
 - 4 players, revealed: Serves per game [2.447, 1.453, 1.42, 1.425]; cards Collected [4.257, 4.325, 4.31, 4.328]; score [12.16, 13.568, 13.582, 13.667]; wins [0.142, 0.281, 0.289, 0.288]
 - 4 players, none: Serves per game [2.45, 1.435, 1.412, 1.45]; cards Collected [4.287, 4.317, 4.322, 4.308]; score [12.732, 13.595, 13.692, 13.785]; wins [0.197, 0.239, 0.289, 0.276]
 - 5 players, revealed: Serves per game [2.435, 1.397, 1.38, 1.32, 1.385]; cards Collected [5.277, 5.332, 5.353, 5.415, 5.393]; score [15.805, 17.05, 17.142, 17.705, 17.223]; wins [0.124, 0.212, 0.2, 0.256, 0.209]
+
+## Variant: collect (Tim, 2026-12-06)
+
+The first Server Collects their lowest revealed card, then draws 1 (`--first-pay collect`), 600 games each:
+
+| players | first Server wins | fair | Serves per game, first Server vs others | Hits Taken per game | share of Serves aimed at them |
+|---|---|---|---|---|---|
+| 2 | 62.3% ±3.9 | 50% | 2.47 vs 1.14 | | |
+| 3 | 26.0% ±3.5 | 33% | 2.90 vs ~1.09 | | |
+| 4 | 11.0% ±2.5 | 25% | 3.04 vs ~1.09 | 1.98 vs ~1.13 (game's rule: 1.49 vs ~1.42) | 29% (game's rule: 21%) |
+| 5 | 7.1% ±2.1 | 20% | 3.21 vs ~1.08 | | |
+
+With a card already Collected the first Server is the leader, and the computer players aim at the leader
+(ai/smart.js weighs a target's Collection size), so the first Server Takes more Hits and Serves more.

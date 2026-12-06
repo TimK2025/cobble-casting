@@ -798,6 +798,13 @@ export class Game {
       this.toDiscard(revealed.filter(c => c !== won));
       this.firstServer = first; this.revealed = null;
       yield* this.note({ k: 'firstDrawWon', seat: first, card: won.def.id }, 'big');
+    } else if (pay === 'collect') {
+      // test rule (Tim, 2026-12-06): the first Server Collects their revealed card, then draws 1 to start Serving
+      this.players[first].coll.push(won);
+      this.toDiscard(revealed.filter(c => c !== won));
+      this.firstServer = first; this.revealed = null;
+      const t = this.drawTop(); if (t) this.players[first].hand.push(t);
+      yield* this.note({ k: 'firstDrawCollected', seat: first, card: won.def.id, drew: !!t }, 'big');
     } else {
       // test rules (first-Server draw test, 2026-12-06): what the first Server gets instead of their revealed card.
       // 'best' the highest revealed card · 'top' one card from the deck · 'top2' two · 'none' nothing ·

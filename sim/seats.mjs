@@ -3,7 +3,7 @@
 //   --random-first skips the first-player draw: seats take turns Serving first, and the first Server's
 //   extra card comes from the top of the deck instead of being the lowest card revealed.
 //   --first-pay X keeps the draw but pays the first Server differently (a test rule, engine option firstPay):
-//   revealed (the game's rule) · best · top · top2 · none · both.
+//   revealed (the game's rule) · best · top · top2 · none · both · collect (the revealed card is Collected, then draw 1).
 // Reports, by seat and by position after the first Server (0 = the first Server, 1 = the next seat, …):
 // win rate, Hits Taken per game, and how often a Server chose that player as the target.
 import { Game } from '../engine/game.js';
