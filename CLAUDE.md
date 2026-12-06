@@ -9,7 +9,10 @@ Full rules: the Coding Design Guide, https://claude.ai/artifact/HEcnuSCc5F6Myqsb
 3. **The engine says what can be done.** Front ends offer only the choices a request lists.
 4. **All game state is visible.** Anything shown can be drawn from the current state; nothing needs remembering.
 5. **Deterministic from the seed.** No `Math.random` on the engine side.
-6. **Cards and rules are data.** New cards use the Effect grammar; a new kind of piece is added once to the grammar.
+6. **Cards and rules are data.** Cards live in the sets repository (TimK2025/cobble-casting-sets, one folder per set,
+   plain JSON, its FORMAT.md lists the vocabulary). Change cards there, commit, then `node build/sync-sets.mjs
+   ../cobble-casting-sets` here, which rewrites `cards/sets.js` pinned to that commit. A new kind of piece (Effect kind,
+   condition) is added once: to the engine (conditions in `engine/conditions.js`) and to FORMAT.md.
 7. **Change the source, don't wrap it.** No new `x0 = x; x = function () { … x0 … }` layers. Edit the function the change belongs in.
 8. **Show what matters now.** On the table, information is sized by how much it matters at the current moment (Now / Context / Reference), inside fixed screen regions that compress rather than grow.
 

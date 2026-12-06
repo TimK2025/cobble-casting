@@ -9,6 +9,7 @@ import {
 import { OUTCOME_LABEL, couldChangeText, describeCreation, lineRefs, lineText } from '../narrate/lines.js';
 import { BEAT_OF } from '../narrate/state.js';
 import { isBankCode } from '../engine/bank.js';
+import { holds } from '../engine/conditions.js';
 import { SLOT_NAME } from '../engine/game.js';
 import { AI } from '../ai/basic.js';
 import { answerCurrent, flash, handRowsFit, minCobShort } from './drive.js';
@@ -288,7 +289,7 @@ function fxRowStates(c, cr) {
     const list = effs.filter(e => ws.includes(e.w)); const k = used[t] || 0; used[t] = k + 1;
     const e = list[k]; if (!e || !mine || !mine.view) return '';
     try {
-      if (e.if && !e.if(mine.view, theirs ? theirs.view : null)) return 'off';
+      if (!holds(e.if, mine.view, theirs ? theirs.view : null)) return 'off';
       const v = mine.view, ov = theirs ? theirs.view : null;
       if (e.k === 'add' && e.per) {   // "each X" lines with no X give nothing
         const mult = e.per === 'BOOST' ? v.boosts : e.per === 'mod' ? v.mods : e.per.startsWith('oppEl:') ? (ov ? ov.count(e.per.slice(6)) : 0)

@@ -1,15 +1,7 @@
-// Every card, for the engine, the computer players and the front ends. The card sets add themselves to CARD_DATA and
-// EFFECTS when they load, and their order is the order of CARD_DATA (and so of the decks): Training, Standard, the
-// Rinks' signature cards, the practice deck. Import card names from here, never from a set's own file, so the sets
-// always load first and in this order.
-import './card-data.js';
-import './effects.js';
-import './training.js';
-import './standard.js';
-import './rink-signature.js';
-import './practice.js';
-import './bank-cards.js';
+// Every card, for the engine, the computer players and the front ends. The cards come from the card sets
+// (cards/sets.js, a pinned copy of the sets repository; build/sync-sets.mjs refreshes it), in deck order: the
+// original Basic pool, Training T1, Standard S1, the Rinks' signature cards, the practice deck; the Bank overlay adds
+// lines to cards of the others. Import card names from here.
+export * from './sets.js';
 export * from './card-data.js';
 export * from './effects.js';
-export * from './standard.js';
-export * from './bank-cards.js';

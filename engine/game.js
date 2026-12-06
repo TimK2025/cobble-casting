@@ -1,6 +1,7 @@
 // ----- the game ------------------------------------------------------------
 import { CARD_DATA, CLASSIC4, EFFECTS, STANDARD_RECIPE, STD_T1_RARITY } from '../cards/index.js';
 import { PERSONAS, PERSONA_IDS, tutorialStages } from './personas.js';
+import { holds, puckHolds } from './conditions.js';
 import {
   PH, activeEffects, activeImmediates, calc, calcPair, cardsOf, collideResult, compOf,
   effSrc, hasEffect, isBlind, mulberry32, newCreation, powerVsPower, removeFromCreation,
@@ -456,7 +457,7 @@ export class Game {
           const other = cr.role === 'block' ? (this.pong && this.pong.cr) : null;   // Against works only while facing (a Block's On-Play)
           let sv, ov = null;
           if (other && other.core) { const r = calcPair(this, other, cr, PH.PLAY); sv = r.b.view; ov = r.p.view; } else sv = calc(this, cr, null, PH.PLAY).view;
-          if (!e.if(sv, ov)) continue;
+          if (!holds(e.if, sv, ov)) continue;
         }
         if (e.w === 'OP') {
           if (e.k === 'treasure' && cr.core === next) continue;
@@ -1060,7 +1061,7 @@ export class Game {
         return old === c ? 'replaced' : undefined;
       }
       case 'inModify': {
-        if (e.if && !e.if(calc(this, P.cr, null, PH.PLAY).view, null)) return;
+        if (e.if && !holds(e.if, calc(this, P.cr, null, PH.PLAY).view, null)) return;
         const got = this.pull(e.n, e.from);
         for (const t of got) { if (e.place === 'boo') { t.faceDown = true; } t.playDone = true; P.cr[e.place].push(t); this.releasePulled([t]); }
         if (got.length) yield* this.note({ k: 'puckAdded', card: c.def.id, place: e.place === 'boo' ? 'boo' : 'str', from: e.from === 'deck' ? 'deck' : 'discard', n: got.length });
@@ -1111,8 +1112,8 @@ export class Game {
     }
     const nm = c.def.name;
     const opp = () => calcPair(this, P.cr, this.block, PH.OPPOSED);
-    if (e.ifp && !e.ifp(opp().p, this)) return;
-    if (e.if) { const pr = opp(); if (!e.if(pr.b.view, pr.p.view)) return; }   // the Block's own condition, e.g. If Boosted
+    if (e.ifPuck && !puckHolds(e.ifPuck, opp().p, this)) return;
+    if (e.if) { const pr = opp(); if (!holds(e.if, pr.b.view, pr.p.view)) return; }   // the Block's own condition, e.g. If Boosted
     switch (e.k) {
       case 'charm': {
         if (!opp().p.view.has('mind')) return;

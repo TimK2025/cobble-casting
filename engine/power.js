@@ -3,7 +3,8 @@
 // The game runs as a generator: it yields requests (decisions a player must
 // make) and receives the answers. The UI answers for humans, AI.answer for bots.
 // ---------------------------------------------------------------------------
-import { CARD_DATA, CLASSIC4, EFFECTS, ELEMENTS, boosted } from '../cards/index.js';
+import { CARD_DATA, CLASSIC4, EFFECTS, ELEMENTS } from '../cards/index.js';
+import { holds, isIfBoosted } from './conditions.js';
 import { PERSONAS } from './personas.js';
 export const PH = { PLAY: 0, OPPOSED: 1, COLLIDE: 2, PVP: 3 };
 
@@ -137,7 +138,7 @@ function calcCob(game, cr, oppV, phase) {
   let view = makeView(cr, { ...coreEls, ...Object.fromEntries(Object.entries(strEls).map(([k, v]) => [k, (coreEls[k] || 0) + v])) }, 0, oppV);
   let els, power, inh, parts = [];
   for (let iter = 0; iter < 6; iter++) {
-    const ok = e => !e.if || e.if(view, oppV);
+    const ok = e => holds(e.if, view, oppV);
     const strF = {}, inhF = {};
     let enhF = 0, inferno = false;
     for (const e of effs) {
@@ -187,7 +188,7 @@ function calcCob(game, cr, oppV, phase) {
       else if (e.per === 'shared') mult = oppV ? ELEMENTS.filter(el => view.has(el) && oppV.has(el)).length : 0;
       let gained = 0; const gains = {};
       const bt = game && game.opts && game.opts.boostTarget;
-      if (bt && (e.per === 'BOOST' || e.if === boosted)) {   // test: lift each Boost payoff to the target Total Power
+      if (bt && (e.per === 'BOOST' || isIfBoosted(e.if))) {   // test: lift each Boost payoff to the target Total Power
         const base = Object.values(e.add).reduce((a, n) => a + n, 0), extra = Math.max(0, bt - base) * mult;
         if (extra) { addPower += extra; gained += extra; gains.power = (gains.power || 0) + extra; }
       }
@@ -236,7 +237,7 @@ function calcCob(game, cr, oppV, phase) {
     view = nv;
     if (same && iter > 0) break;
   }
-  const ok = e => !e.if || e.if(view, oppV);
+  const ok = e => holds(e.if, view, oppV);
   return {
     els, power, view, effs, inh, parts,
     structure: ELEMENTS.reduce((a, el) => a + (inh[el] || 0), 0) + (inh.power || 0),
@@ -282,7 +283,7 @@ export function calcPair(game, pong, block, phase) {
 export function selfDestroyed(game, cr) {
   if (!cr.core) return true;
   const r = calc(game, cr, null, PH.PLAY);
-  return r.effs.some(e => (e.k === 'selfDestruct' && (!e.if || e.if(r.view, null))) ||
+  return r.effs.some(e => (e.k === 'selfDestruct' && holds(e.if, r.view, null)) ||
     (e.k === 'destroyedBy' && e.el && r.view.has(e.el)));
 }
 
@@ -297,16 +298,16 @@ export function collideResult(game, pong, block) {
     if (fsOnly && (who === 'pong' ? pd : bd)) break;   // struck first and Destroyed: its Collide Effects never happen
     for (const e of me.effs) {
       const card = e.src.def.id;
-      if (e.k === 'destroys' && (!e.if || e.if(me.view, op.view)) && op.immuneDestroys) { notes.push({ k: 'collide', act: 'immune', card, side: who }); continue; }
-      if (e.k === 'destroys' && (!e.if || e.if(me.view, op.view))) {
+      if (e.k === 'destroys' && holds(e.if, me.view, op.view) && op.immuneDestroys) { notes.push({ k: 'collide', act: 'immune', card, side: who }); continue; }
+      if (e.k === 'destroys' && holds(e.if, me.view, op.view)) {
         if (who === 'pong') bd = bByC = true; else pd = pByC = true;
         notes.push({ k: 'collide', act: 'destroys', card, side: who });
       }
-      if (e.k === 'destroyedBy' && (e.el ? op.view.has(e.el) : e.if(me.view, op.view))) {
+      if (e.k === 'destroyedBy' && (e.el ? op.view.has(e.el) : holds(e.if, me.view, op.view))) {
         if (who === 'pong') pd = pByC = true; else bd = bByC = true;
         notes.push({ k: 'collide', act: 'destroyed', card, side: who });
       }
-      if (e.k === 'selfDestruct' && (!e.if || e.if(me.view, op.view))) {
+      if (e.k === 'selfDestruct' && holds(e.if, me.view, op.view)) {
         if (who === 'pong') pd = true; else bd = true;
         notes.push({ k: 'collide', act: 'self', card, side: who });
       }

@@ -1,175 +1,24 @@
 // ---------------------------------------------------------------------------
-// Cobble Casting — card effect implementations (Basic deck pool, rules V34)
+// Cobble Casting — card Effects, as data from the card sets (sets repository FORMAT.md lists the vocabulary)
 // w (when):  C continuous · P pong-only · B block-only · CC continuous+collide
 //            BC block+collide · PC pong+collide · IN incoming pong (step 1)
 //            IM immediate block (step 4) · PL play · OP optional play
-// Conditions receive (s, o): s = this creation's view, o = opposing view or null
+// Conditions are plain data (if: this Cob and the opposing one; ifPuck: an Immediate's incoming Puck),
+// read by engine/conditions.js
 // ---------------------------------------------------------------------------
+import { SETS } from './sets.js';
 export const ELEMENTS = ['light','darkness','space','time','force','earth','air','fire','water','life','mind','cold','fate'];
 export const CLASSIC4 = ['earth','air','fire','water'];
-export const oHas = (...els) => (s, o) => !!o && els.some(e => o.has(e));
-const oHasAll = (...els) => (s, o) => !!o && els.every(e => o.has(e));
-export const sHas = el => (s) => s.has(el);
-export const boosted = (s) => s.boosts > 0;
-const modified = (s) => s.mods > 0;
-// 2026-11-16 vocabulary: negation and turnings as conditions
+// 2026-11-16 vocabulary: the Turnings, which conditions may name in place of their Elements
 export const TURNINGS = { cosmic: ['light', 'darkness'], foundational: ['space', 'time', 'force'], alchemical: ['fire', 'air', 'cold', 'water', 'earth'] };
-export const oLacks = (...els) => (s, o) => !o || !els.some(e => o.has(e));            // "except against X"
-export const oTurn = t => (s, o) => !!o && TURNINGS[t].some(e => o.has(e));            // "Against Alchemical"
-const sTurn = t => (s) => TURNINGS[t].some(e => s.has(e));                       // "With Foundational"
 
-export const add = (spec, extra = {}) => ({ k: 'add', add: spec, ...extra });
-export const BOOSTS = { per: 'BOOST' };           // "<boosts> ⇨ +X"  — interpretation is a setting
-export const IF_BOOSTED = { if: boosted };        // "If <boosts> ⇨ +X" — once
+// each card's Effects by card id; retired cards keep theirs (Clone, Incoming Tides, Perfect Echo)
+export const EFFECTS = {};
+for (const set of SETS) if (set.kind !== 'overlay') {
+  for (const c of set.cards) if (c.effects) EFFECTS[c.id] = c.effects;
+  for (const id in set.retired || {}) if (set.retired[id].effects) EFFECTS[id] = set.retired[id].effects;
+}
 
-export const EFFECTS = {
-  'Abyssal Horror': [{ w: 'CC', k: 'destroys', if: oHas('mind', 'life') }],
-  'Amulet of Frost': [{ w: 'C', ...add({ cold: 1 }, BOOSTS) }],
-  'Amulet of Protection': [{ w: 'B', ...add({ power: 3 }) }],
-  'Animate Object': [{ w: 'PL', k: 'animate' }],
-  'Anti-Magic': [{ w: 'CC', k: 'destroys' }],
-  'Arcane Blast': [{ w: 'C', ...add({ force: 3 }, BOOSTS) }],
-  'Awakening': [{ w: 'PL', k: 'replaceSelfDeck' }],
-  'Banish': [{ w: 'C', ...add({ power: 4 }, IF_BOOSTED) }],
-  'Barbarian': [{ w: 'C', ...add({ power: 3 }, { if: sHas('fire') }) }],
-  'Barghest': [{ w: 'CC', k: 'destroys', if: oHas('life') }],
-  'Barrier': [{ w: 'B', ...add({ earth: 4 }) }],
-  'Basilisk': [{ w: 'CC', k: 'destroys', if: oHas('life') }],
-  'Battle Rage': [{ w: 'P', ...add({ darkness: 1, force: 1, fate: 1 }) }, { w: 'C', k: 'battleRage' }],
-  'Blinding': [{ w: 'C', ...add({ light: 2 }, { per: 'strEl:light' }) }],
-  'Blizzard': [{ w: 'C', ...add({ cold: 1 }, BOOSTS) }, { w: 'C', k: 'onlyBoosts' }],
-  'Boggart': [{ w: 'IN', k: 'boggart' }],
-  'Brilliance': [{ w: 'C', ...add({ mind: 1 }) }, { w: 'C', ...add({ power: 1 }, BOOSTS) }],
-  'Cape of the Void': [{ w: 'C', k: 'unblockable' }],
-  'Cerberus': [{ w: 'IM', k: 'cerberus' }],
-  'Chaos Orb': [{ w: 'IN', k: 'fairy' }],
-  'Charm': [{ w: 'IM', k: 'charm' }],
-  'Chilling Touch': [{ w: 'C', ...add({ cold: 2 }, BOOSTS) }],
-  'Cleansing - Fire _ Fate': [{ w: 'C', ...add({ fire: 1, fate: 1 }, { per: 'strAny' }) }],
-  'Cleansing - Light and Air': [{ w: 'CC', k: 'destroys' }],
-  'Cleansing - Water': [{ w: 'C', ...add({ water: 2 }, BOOSTS) }],
-  'Cloak of Shadows': [{ w: 'C', k: 'set', v: 0, if: (s) => s.mods === 0 }, { w: 'P', k: 'unblockable' }],
-  'Clone': [{ w: 'C', k: 'clone' }],
-  'Command': [{ w: 'P', k: 'unblockable', if: oHas('mind') }, { w: 'IM', k: 'commandRedirect' }],
-  'Counterspell': [{ w: 'CC', k: 'destroys' }],
-  'Curse': [{ w: 'P', ...add({ darkness: 3 }, BOOSTS) }],
-  'Darkness': [{ w: 'C', ...add({ darkness: 4 }, BOOSTS) }],
-  'Death Ward': [{ w: 'B', k: 'deathWard' }],
-  'Demon': [{ w: 'PL', k: 'modifyFrom', n: 1, from: 'discard', place: 'any' }],
-  "Destiny's Bond": [{ w: 'CC', k: 'bond' }],
-  'Divine Champion': [{ w: 'P', k: 'unblockable' }, { w: 'B', ...add({ light: 1, force: 1 }, BOOSTS) }],
-  'Djinn': [{ w: 'OP', k: 'pullReplaceCard', n: 5, from: 'deck', label: 'Pull 5 deck cards and Replace Djinn with one' }],
-  'Dread Wyrm': [{ w: 'C', ...add({ power: 1 }, { per: 'mod' }) }],
-  'Dryad': [{ w: 'P', k: 'set', v: 0 }, { w: 'B', ...add({ power: 4 }) }],
-  'Elemental': [{ w: 'C', k: 'set', v: 0, if: (s) => !s.strengthened }, { w: 'C', k: 'mulStr', els: 'all', f: 2 }],
-  'Elemental Wall': [{ w: 'B', ...add({ power: 4 }, { if: (s) => CLASSIC4.some(el => s.strHas(el)) }) }, { w: 'IM', k: 'wallDeflect' }],
-  'Enchantment': [{ w: 'C', k: 'set', v: 0 }],
-  'Energy Drain': [{ w: 'IM', k: 'energyDrain' }],
-  'Enlightenment': [{ w: 'C', ...add({ mind: 2 }) }],
-  'Entropy': [{ w: 'CC', k: 'destroys' }],
-  'Eternal Flame': [{ w: 'B', k: 'eternalFlame' }],
-  'Etherealness': [{ w: 'C', k: 'set', v: 0 }, { w: 'P', k: 'unblockable' }],
-  'Fairy': [{ w: 'IN', k: 'fairy' }],
-  'Fanged Dagger': [{ w: 'C', ...add({ light: 1 }, { if: oHas('darkness') }) }],
-  "Fate's Whim": [{ w: 'PL', k: 'replaceSelfDeck' }],
-  'Finger of Death': [{ w: 'CC', k: 'destroys' }, { w: 'P', k: 'unblockable' }],
-  'Fire-nado': [{ w: 'C', ...add({ air: 1, fire: 1 }, BOOSTS) }],
-  'Flaming Sword': [{ w: 'C', ...add({ fire: 1 }, BOOSTS) }],
-  'Fog': [{ w: 'B', k: 'fog' }, { w: 'IM', k: 'fogDeflect' }],
-  'Freeze': [{ w: 'C', ...add({ cold: 2 }, BOOSTS) }],
-  'Frosted Hourglass': [{ w: 'P', k: 'unblockable' }, { w: 'IM', k: 'destroyPong' }],
-  'Gauntlets of Crushing': [{ w: 'P', ...add({ power: 2 }, { per: 'mod' }) }],
-  'Gem of Life Stealing': [{ w: 'IM', k: 'gem' }],
-  'Ghoul': [{ w: 'PL', k: 'modifyFrom', n: 2, from: 'discard', place: 'boo' }, { w: 'C', ...add({ power: 1 }, BOOSTS) }, { w: 'CC', k: 'destroys', if: oHas('life') }],
-  'Golem': [{ w: 'C', k: 'set', v: 0, if: (s) => s.mods === 0 }, { w: 'C', ...add({ power: 3 }, IF_BOOSTED) }],
-  'Gorgons': [{ w: 'CC', k: 'destroys', if: oHas('life') }],
-  'Gust': [{ w: 'C', ...add({ air: 1 }, BOOSTS) }, { w: 'IM', k: 'gust' }],
-  'Harpy': [{ w: 'C', ...add({ air: 2 }, BOOSTS) }],
-  'Healing': [{ w: 'PL', k: 'pullReplaceCard', n: 5, from: 'deck' }],   // 2026-12-01: Pull 5, keep 1 to Replace this card
-  'Horn of Summoning': [{ w: 'PL', k: 'pullReplace', perCard: 2, from: 'deck', use: 'any' }],   // 2026-12-01: Pull, not Draw (hand rule)
-  'Hydra': [{ w: 'C', ...add({ water: 2 }, BOOSTS) }, { w: 'P', k: 'hydra' }],
-  'Immovable Object': [{ w: 'P', k: 'set', v: 0 }, { w: 'BC', k: 'immovable' }],
-  'Incoming Tides': [{ w: 'C', ...add({ water: 1 }, BOOSTS) }],
-  'Inevitability': [{ w: 'CC', k: 'destroys' }],
-  'Inferno': [{ w: 'C', ...add({ fire: 2 }, { per: 'strAny' }) }, { w: 'C', k: 'noStrElPower' }],
-  'Inspiration': [{ w: 'C', k: 'set', v: 0 }],
-  'Invisibility': [{ w: 'C', k: 'unblockable', if: modified }],
-  'Kobold': [{ w: 'C', ...add({ power: 1 }, BOOSTS) }],
-  'Kraken': [{ w: 'PL', k: 'kraken' }],
-  'Lady of the Lake': [{ w: 'PL', k: 'pullReplace', n: 6, from: 'deck', use: 'any' }],
-  'Lich': [{ w: 'C', ...add({ darkness: 1, force: 1, mind: 1 }, { if: modified }) }, { w: 'OP', k: 'lich', label: 'Discard a Modifier and pull that many discards as Modifiers' }],
-  'Light': [{ w: 'C', ...add({ light: 3 }, BOOSTS) }],
-  'Lightning Bolt': [{ w: 'IN', k: 'randomBlock' }],
-  'Limited Wish': [{ w: 'PL', k: 'pullReplace', n: 5, from: 'deck', use: 2 }],
-  'Lycanthropy': [{ w: 'C', ...add({ darkness: 1, force: 1, fate: 1 }, { if: sHas('life') }) }],
-  'Magic Mirror': [{ w: 'IM', k: 'deflect' }],
-  'Magma Flow': [{ w: 'C', ...add({ fire: 1, earth: 1 }, BOOSTS) }],
-  'Mana Bolt': [{ w: 'C', ...add({ force: 1, power: 1 }, BOOSTS) }],
-  'Mandrake': [{ w: 'P', k: 'set', v: 0 }],
-  'Mending': [{ w: 'C', ...add({ power: 1 }) }, { w: 'PL', k: 'mending' }],
-  'Mesmerize': [{ w: 'CC', k: 'destroys', if: oHas('mind') }],
-  'Meteor Storm': [{ w: 'C', ...add({ power: 1 }, { per: 'strAny' }) }],
-  'Mimic': [{ w: 'CC', k: 'mimic' }],
-  'Mirror of Perfect Reflection': [{ w: 'IM', k: 'redirect' }],
-  'Multiple Image': [{ w: 'C', ...add({ power: 1 }, BOOSTS) }, { w: 'C', k: 'set', v: 0, if: (s) => s.mods === 0 }, { w: 'P', k: 'unblockable' }],
-  'Mystic Doorway': [{ w: 'IM', k: 'redirect' }],
-  'Negation': [{ w: 'CC', k: 'destroys' }],
-  'Obsidian Colossus': [{ w: 'C', ...add({ power: 2 }, { per: 'mod' }) }],
-  'Orb of Elemental Control': [{ w: 'C', k: 'orb' }],
-  'Orc': [{ w: 'C', ...add({ power: 1 }, { per: 'mod' }) }],
-  'Paladin': [{ w: 'C', k: 'selfDestruct', if: sHas('darkness') }, { w: 'CC', ...add({ light: 1, force: 1, mind: 1, cold: 1 }, { if: oHas('darkness') }) }],
-  'Perfect Echo': [{ w: 'IM', k: 'echo' }],
-  'Phantasm': [{ w: 'P', k: 'unblockable', if: modified }],
-  'Phoenix': [{ w: 'C', ...add({ fire: 1 }, BOOSTS) }, { w: 'P', k: 'phoenix' }],
-  'Polymorph': [{ w: 'IM', k: 'polymorph' }],
-  'Potion': [{ w: 'PL', k: 'potion' }],
-  'Power Crystal': [{ w: 'PL', k: 'modifyFrom', n: 4, from: 'deck', place: 'boo' }],
-  'Rage': [{ w: 'C', ...add({ power: 2 }, { if: sHas('mind') }) }],
-  'Raise Dead': [{ w: 'PL', k: 'raiseDead' }, { w: 'C', ...add({ life: 1 }) }],
-  'Rapid Decay': [{ w: 'C', ...add({ darkness: 1 }, BOOSTS) }, { w: 'PL', k: 'rapidDecay' }],
-  'Ray of Cold': [{ w: 'C', ...add({ cold: 1 }, BOOSTS) }],
-  'Reset': [{ w: 'PL', k: 'pullReplace', n: 6, from: 'deck', use: 'any' }],   // 2026-12-01: Pull 6, then Replay with them
-  'Ring of Resistance': [{ w: 'BC', ...add({ power: 2 }, { per: 'shared' }) }],
-  'Salamander': [{ w: 'CC', k: 'set', v: 0, if: oHas('cold') }],
-  'Scroll of Forgotten Secrets': [{ w: 'PL', k: 'scroll' }],
-  'Shield': [{ w: 'B', ...add({ power: 4 }, IF_BOOSTED) }, { w: 'B', k: 'shield' }],
-  'Silence': [{ w: 'IN', k: 'silence' }, { w: 'B', k: 'set', v: 0 }],
-  'Siren': [{ w: 'P', k: 'unblockable' }, { w: 'IM', k: 'redirect' }],
-  'Sleep': [{ w: 'CC', k: 'destroys', if: oHasAll('mind', 'life') }],
-  'Snowball': [{ w: 'C', ...add({ cold: 1 }, BOOSTS) }, { w: 'IN', k: 'snowball' }],
-  'Space Warp': [{ w: 'P', k: 'unblockable' }, { w: 'IM', k: 'redirect' }],
-  'Spark': [{ w: 'C', ...add({ fire: 1 }, BOOSTS) }, { w: 'P', k: 'spark' }],
-  'Spear of Destiny': [{ w: 'CC', k: 'destroys' }],
-  'Spectral Knight': [{ w: 'C', ...add({ darkness: 1, force: 1 }, BOOSTS) }, { w: 'P', k: 'unblockable', if: boosted }],
-  'Sphinx': [{ w: 'CC', k: 'destroyedBy', if: oHas('mind') }],
-  'Spirit': [{ w: 'P', k: 'set', v: 0 }, { w: 'B', ...add({ power: 3 }) }],
-  'Staff of the Arcane': [{ w: 'IM', k: 'staff' }],
-  'Summon Familiar': [{ w: 'PL', k: 'summonFamiliar' }],
-  'Summon Undead': [{ w: 'PL', k: 'summonUndead' }],
-  'Summoning': [{ w: 'PL', k: 'summoning' }],
-  'Telekinesis': [{ w: 'IM', k: 'redirect' }],
-  'Teleport': [{ w: 'IM', k: 'redirect' }],
-  'The Sword': [{ w: 'PL', k: 'sword' }],
-  'The Weaver': [{ w: 'PL', k: 'modifyFrom', n: 3, from: 'deck', place: 'any' }],
-  'Thunderbird': [{ w: 'C', ...add({ force: 2 }, IF_BOOSTED) }],
-  'Tiamat': [{ w: 'PL', k: 'modifyFrom', n: 3, from: 'deck', place: 'any' }],
-  'Time Skip': [{ w: 'IN', k: 'timeSkipIn' }, { w: 'IM', k: 'timeSkipIm' }],
-  'Titan': [{ w: 'C', ...add({ power: 2 }, BOOSTS) }],
-  'Treasure Chest': [{ w: 'C', k: 'set', v: 0 }, { w: 'OP', k: 'treasure', label: 'Collect Treasure Chest now' }],
-  'Unstoppable Force': [{ w: 'P', k: 'unstoppable' }],
-  'Vorpal Sword': [{ w: 'P', k: 'unblockable' }, { w: 'BC', k: 'destroys' }],
-  'Ward': [{ w: 'BC', ...add({ power: 2 }, { per: 'oppEl:darkness' }) }],
-  "Will-o'-the-Wisp": [{ w: 'IM', k: 'wisp' }],
-  'Wind': [{ w: 'C', ...add({ air: 2 }, BOOSTS) }],
-  'Winds of Fate': [{ w: 'PL', k: 'drawReplace', perCard: 1 }],
-  'Wish': [{ w: 'PL', k: 'wish' }],
-  "Wizard's Torch": [{ w: 'C', ...add({ light: 1 }) }],
-  'Gargoyle': [{ w: 'C', k: 'set', v: 0, if: sHas('light') }],
-  'Dust Storm': [{ w: 'C', ...add({ earth: 1, air: 1 }, { per: 'strEl:force' }) }],
-  'Illusion': [{ w: 'C', k: 'set', v: 0 }],
-};
-
-// Rulings the engine had to make where card text or the V34 manual leaves room.
 // Rulings the engine had to make where card text or the V34 manual leaves room.
 export const INTERPRETATIONS = [
   ['Magic-Core Cobs', 'Anti-Magic and Counterspell destroy Magic-Core Cobs: Cobs whose Core carries the Magic Realm mark. Every Basic card is Magic, so in Cobble Casting alone they destroy any Opposing Cob.'],

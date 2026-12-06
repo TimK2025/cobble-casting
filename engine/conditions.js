@@ -1,0 +1,40 @@
+// Effect conditions, read from card data. A condition is a plain object; every key in it must hold.
+//   Against the opposing Cob (o):  against [els] (any) · againstAll [els] · except [els] ("except against": none, or no opponent)
+//   This Cob (s):                  with [els] (any) · boosted · boosts n (at least n) · modified · unmodified
+//                                  unstrengthened · strengthenedWith [els] (any Strengthen carries one)
+//   The incoming Puck (ifPuck):    has [els] (any) · power n (at least n) · unblockable
+// A list may name a Turning (cosmic, foundational, alchemical) in place of its Elements.
+import { TURNINGS } from '../cards/index.js';
+
+const els = list => list.flatMap(x => TURNINGS[x] || [x]);
+const TESTS = {
+  against: (v, s, o) => !!o && els(v).some(e => o.has(e)),
+  againstAll: (v, s, o) => !!o && els(v).every(e => o.has(e)),
+  except: (v, s, o) => !o || !els(v).some(e => o.has(e)),
+  with: (v, s) => els(v).some(e => s.has(e)),
+  boosted: (v, s) => (s.boosts > 0) === v,
+  boosts: (v, s) => s.boosts >= v,
+  modified: (v, s) => (s.mods > 0) === v,
+  unmodified: (v, s) => (s.mods === 0) === v,
+  unstrengthened: (v, s) => !s.strengthened === v,
+  strengthenedWith: (v, s) => els(v).some(e => s.strHas(e)),
+};
+// does condition c hold for this Cob's view s, facing the opposing view o (null when nothing faces it)?
+export function holds(c, s, o) {
+  if (!c) return true;
+  for (const k in c) { const t = TESTS[k]; if (!t) throw new Error(`unknown condition: ${k}`); if (!t(c[k], s, o)) return false; }
+  return true;
+}
+const PUCK_TESTS = {
+  has: (v, p) => els(v).some(e => p.view.has(e)),
+  power: (v, p) => p.power >= v,
+  unblockable: (v, p, g) => !!g.puckUnblockable() === v,
+};
+// a Block's Immediate condition on the incoming Puck: p is the Puck's calculation, g the game
+export function puckHolds(c, p, g) {
+  if (!c) return true;
+  for (const k in c) { const t = PUCK_TESTS[k]; if (!t) throw new Error(`unknown Puck condition: ${k}`); if (!t(c[k], p, g)) return false; }
+  return true;
+}
+// "If Boosted" alone: the payoff a Boost-target test lifts
+export const isIfBoosted = c => !!c && c.boosted === true && Object.keys(c).length === 1;

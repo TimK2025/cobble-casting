@@ -1,5 +1,5 @@
 // ── The Bank: engine side (prototype, Tim 2026-12-01/02) ──
-// Design record: bank-design-notes.md. The cards' Bank lines are in cards/bank-cards.js. The Bank's rules inside
+// Design record: bank-design-notes.md. The cards' Bank lines are the sets repository's bank overlay (cards/sets.js here). The Bank's rules inside
 // the turn (bank shots as targets, Bank hooks, Spend, Skeleton, Run on the Bank, the Purse, the Kit deal) are
 // written into the Game methods they belong to (engine/game.js); its Power rules into calc (engine/power.js).
 import { BANK_CARDS, EFFECTS } from '../cards/index.js';

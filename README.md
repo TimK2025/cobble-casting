@@ -10,7 +10,7 @@ The short version is in `CLAUDE.md`.
 
 | Folder | Holds |
 | --- | --- |
-| `cards/` | Card data: the Basic pool and its Effects (`effects.js`, with the Effect grammar), Training T1, Standard S1, Rink signature cards, practice cards, the Bank lines (`bank-cards.js`). Everything outside `cards/` imports card names from `cards/index.js` |
+| `cards/` | The cards, from the card sets: `sets.js` is a pinned copy of TimK2025/cobble-casting-sets (refresh it with `node build/sync-sets.mjs ../cobble-casting-sets`; never edit it by hand), `card-data.js` and `effects.js` build the card tables and Effects from it. Everything outside `cards/` imports card names from `cards/index.js` |
 | `engine/` | The rules: power calculation, personas, the Bank's helpers (`bank.js`) and the `Game` generator |
 | `narrate/` | The game in words: `lines.js` turns the engine's events into sentences (also Cob descriptions, outcome labels); `state.js` reads one seat's view aloud ("where are we?"); forecasts and refusals in words |
 | `ai/` | Computer players: the simple greedy one and the "clever" one |
