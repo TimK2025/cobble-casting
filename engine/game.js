@@ -10,6 +10,7 @@ import {
   ARENA_SEAT, BANK_KIT, BANK_ON, autoDeckSize, bankCob, bankCobName, bankCode, bankDecode, bankList, bankMarkSaves,
   bankOwnerName, bankPut, bankRoom, isBankCode, setBankCards
 } from './bank.js';
+import { fromChoice, withChoices } from './choices.js';
 
 // drawing rule (2026-11-21): 'receive' = Receiving opens with the no-hand check, then Draw 1; Cobs need 2+ cards
 function drawRuleOpts(r) { return r === 'receive' ? { redrawMods: false, receiveDraw: 'top', minCob: 2 } : { redrawMods: r === 'modified' ? 'hand1' : false }; }
@@ -274,7 +275,9 @@ export class Game {
   }
 
   // -- generic requests
-  *ask(req) { const a = yield req; return a; }
+  // every request lists its choices with ids (engine/choices.js); the answer may name a choice by its id
+  *ask(req) { const a = yield withChoices(req); return fromChoice(req, a); }
+  badAnswer() { this.stats.badAnswers = (this.stats.badAnswers || 0) + 1; }   // not one of the listed choices: the engine picked for them
   *tick(label) { yield { type: 'tick', label }; }
 
   *chooseTarget(pid, reason, exclude = [pid]) {
@@ -289,6 +292,7 @@ export class Game {
       if (codes.length) {
         const options = [...players, ...codes];
         const a = yield* this.ask({ type: 'target', player: pid, options, reason });
+        if (!options.includes(a)) this.badAnswer();
         const v = options.includes(a) ? a : players[0];
         if (isBankCode(v)) {
           const { pid: o } = bankDecode(v);
@@ -301,6 +305,7 @@ export class Game {
     const options = this.players.map(p => p.id).filter(id => !exclude.includes(id));
     if (options.length === 1) return options[0];
     const a = yield* this.ask({ type: 'target', player: pid, options, reason });
+    if (!options.includes(a)) this.badAnswer();
     return options.includes(a) ? a : options[0];
   }
   *chooseCards(pid, cards, prompt, count = 1, purpose = 'select', extra = {}) {
@@ -309,15 +314,18 @@ export class Game {
     const a = yield* this.ask({ type: 'cards', player: pid, cards, prompt, count, purpose, ...extra });
     const picked = (Array.isArray(a) ? a : []).map(u => cards.find(c => c.uid === u)).filter(Boolean);
     const uniq = [...new Set(picked)].slice(0, count);
+    if (uniq.length < count) this.badAnswer();
     for (const c of cards) if (uniq.length < count && !uniq.includes(c)) uniq.push(c);
     return uniq;
   }
   *choose(pid, prompt, options, purpose = 'choose') {
     const a = yield* this.ask({ type: 'choose', player: pid, prompt, options, purpose });
+    if (!options.some(o => o.value === a)) this.badAnswer();
     return options.some(o => o.value === a) ? a : options[0].value;
   }
   *placement(pid, card, cr) {
     const a = yield* this.ask({ type: 'placement', player: pid, card, cr });
+    if (!['str', 'enh', 'boo'].includes(a)) this.badAnswer();
     return ['str', 'enh', 'boo'].includes(a) ? a : 'boo';
   }
 
@@ -341,7 +349,7 @@ export class Game {
     let cr = this.buildFromAnswer(ans, vpool, opts);
     if (cr === 'hit') return null;
     // an answer that builds no legal Cob: the plainest legal Cob instead (the first card as the Core, then with Boosts)
-    if (!cr) { cr = this.buildFromAnswer({ core: pool[0].uid, str: [], enh: [], boo: [] }, pool, { ...opts, bankCards: undefined }); if (cr === 'hit' || !cr) cr = this.buildFromAnswer({ core: pool[0].uid, str: [], enh: [], boo: pool.slice(1, Math.max(1, this.opts.minCob || 1)).map(c => c.uid) }, pool, { ...opts, bankCards: undefined }); }   // last resort: Boosts are always allowed (e.g. a Blizzard Core)
+    if (!cr) { this.badAnswer(); cr = this.buildFromAnswer({ core: pool[0].uid, str: [], enh: [], boo: [] }, pool, { ...opts, bankCards: undefined }); if (cr === 'hit' || !cr) cr = this.buildFromAnswer({ core: pool[0].uid, str: [], enh: [], boo: pool.slice(1, Math.max(1, this.opts.minCob || 1)).map(c => c.uid) }, pool, { ...opts, bankCards: undefined }); }   // last resort: Boosts are always allowed (e.g. a Blizzard Core)
     if (!cr || cr === 'hit') return null;   // no legal Cob could be built from this pool (e.g. an exact-count Pull); the caller falls back
     const fromBank = [];
     for (const c of cardsOf(cr)) { const i = pool.indexOf(c); if (i >= 0) pool.splice(i, 1); else if (bankCards.includes(c)) { for (const b of [this.players[pid].bank, this.arenaBank || []]) { const j = b.findIndex(x => x.core === c); if (j >= 0) b.splice(j, 1); } fromBank.push(c); } }

@@ -10,6 +10,7 @@
  "engine/personas.js",
  "engine/power.js",
  "engine/bank.js",
+ "engine/choices.js",
  "engine/game.js",
  "ai/smart.js",
  "ai/basic.js",

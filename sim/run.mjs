@@ -1,7 +1,8 @@
 // Headless games with computer players only, for the rules check.
 // Loads the engine-side files (cards, engine, AI, the Bank's engine and AI parts) with no page at all.
 //
-// Usage: node sim/run.mjs [games per setup, default 40] [--json] [--check]
+// Usage: node sim/run.mjs [games per setup, default 40] [--json] [--check] [--by-value]
+//   The computer players answer by choice id, as a front end would; --by-value sends their plain values instead.
 //   --check compares with sim/baseline.json (40 games per setup). The engine and computer players are
 //   deterministic from the seed, so a change that leaves the rules alone gives exactly the same numbers.
 // Prints the four rules-check numbers for each setup: Receives per Rally, Rallies per game,
@@ -13,6 +14,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Game } from '../engine/game.js';
 import { AI } from '../ai/basic.js';
+import { toChoice } from '../engine/choices.js';
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 
 // the table's default rules (the 'receive' drawing rule; see drawRuleOpts in engine/game.js)
@@ -34,12 +36,22 @@ function play(setup, seed) {
     if (++steps > 200000) throw new Error('no end after 200000 steps');
     const req = res.value;
     if (req.type === 'over') break;
-    res = req.type === 'tick' ? it.next() : it.next(AI.answer(g, req));
+    if (req.type === 'tick') { res = it.next(); continue; }
+    // the computer players' answers go back by choice id (engine/choices.js), unless --by-value; every request must
+    // list its choices, with ids that are unique
+    const ids = (req.choices || []).map(c => c.id);
+    if (!ids.length || new Set(ids).size !== ids.length) throw new Error(`${req.type} request without unique choice ids`);
+    const a = AI.answer(g, req);
+    res = it.next(BY_VALUE ? a : toChoice(req, a));
   }
   const ranOut = g.log.some(l => /run out/i.test(typeof l === 'string' ? l : (l.text || '')));
+  BAD.answers += g.stats.badAnswers || 0; if (g.stats.badAnswers) BAD.games++;
   return { rallies: g.stats.rallies, receives: g.stats.receives, winners: g.winners || [], ranOut, over: g.over };
 }
 
+const BY_VALUE = process.argv.includes('--by-value');
+// answers that weren't among the request's choices (the engine then picks for the player): reported, not part of the baseline
+const BAD = { answers: 0, games: 0 };
 const N = Number(process.argv.find(a => /^\d+$/.test(a)) || 40);
 const out = [];
 for (const setup of SETUPS) {
@@ -61,6 +73,7 @@ for (const setup of SETUPS) {
     deckRunOuts: r.runOuts, ...(r.firstError ? { firstError: r.firstError } : {}),
   });
 }
+if (BAD.answers) console.error(`Note: computer players gave ${BAD.answers} answers that weren't among the choices, in ${BAD.games} games (the engine picked for them)`);
 if (process.argv.includes('--check')) {
   const base = JSON.parse(readFileSync(join(root, 'sim/baseline.json'), 'utf8'));
   const diffs = out.filter((o, i) => JSON.stringify(o) !== JSON.stringify(base[i]));

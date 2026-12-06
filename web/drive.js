@@ -1,5 +1,6 @@
 // ----- driving the engine ----------------------------------------------------------
 import { AI } from '../ai/basic.js';
+import { toChoice } from '../engine/choices.js';
 import {
   $, BEAT, DRAG, RINKS, TABLE, UI, beat, buildSel, esc, humans, placeCard, poolFor, render, renderBuild,
   renderPlayback, renderPrompt
@@ -73,11 +74,11 @@ export async function advance(answer) {
       if (UI.settings.speed > 0 || UI.paused) await beat(UI.settings.speed * 0.5);
       if (my !== UI.token) return;
       UI.pending = null;
-      try { res = UI.runner.next(AI.answer(UI.game, req)); } catch (e) { crash(e); return; }
+      try { res = UI.runner.next(toChoice(req, AI.answer(UI.game, req))); } catch (e) { crash(e); return; }
       continue;
     }
     // human decision — unless a fling already answered it (the Puck was thrown at a player)
-    { const ft = flungTarget(req); if (ft != null) { try { res = UI.runner.next(ft); } catch (e) { crash(e); return; } continue; } }
+    { const ft = flungTarget(req); if (ft != null) { try { res = UI.runner.next(toChoice(req, ft)); } catch (e) { crash(e); return; } continue; } }
     UI.flingTarget = null;
     UI.busy = false;
     UI.pending = req;
@@ -95,7 +96,8 @@ function crash(e) {
   UI.busy = false; render();
 }
 
-export function answerCurrent(a) { resumeRecordAnswer(a); if (!UI.pending) return; advance(a); }
+// every answer goes to the engine by the id of the choice it names (engine/choices.js)
+export function answerCurrent(a) { resumeRecordAnswer(a); if (!UI.pending) return; advance(toChoice(UI.pending, a)); }
 // drawing rule (2026-11-21): 'receive' = Receiving opens with the no-hand check, then Draw 1; Cobs need 2+ cards
 export function drawRuleOf(c) { return (c && c.drawRule) || (c && c.draw1 === false ? 'none' : c && c.draw1 === true && !c.drawRule ? 'modified' : 'receive'); }
 export function minCobShort(g, ans, req) {
