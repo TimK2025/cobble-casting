@@ -5,10 +5,11 @@ import { readFileSync } from 'node:fs'; import vm from 'node:vm'; import { join 
 import { unmodule } from '../build/unmodule.mjs';
 // the other checkout: its engine-side files joined into one script, as the build joins them (older checkouts are plain scripts)
 function load(root, oldStyle) {
-  const order = JSON.parse(readFileSync(join(root, 'build/order.json'), 'utf8')).filter(p => /^(cards|engine|ai)\/|^bank\/(engine|ai)\.js$/.test(p));
+  const order = JSON.parse(readFileSync(join(root, 'build/order.json'), 'utf8')).filter(p => /^(cards|engine|narrate|ai)\/|^bank\/(engine|ai)\.js$/.test(p));
   const ctx = vm.createContext({ console, Math, Date, JSON });
-  vm.runInContext((oldStyle ? 'var PERSONA_FX={};' : '') + order.map(p => unmodule(readFileSync(join(root, p), 'utf8'))).join('\n') + ';globalThis.__a={Game,AI,setMonoTraining,setBankCards}', ctx);
-  return ctx.__a;
+  vm.runInContext((oldStyle ? 'var PERSONA_FX={};' : '') + order.map(p => unmodule(readFileSync(join(root, p), 'utf8'))).join('\n') + ';globalThis.__a={Game,AI,setMonoTraining,setBankCards,words:typeof lineText==="function"?lineText:null,refs:typeof lineRefs==="function"?lineRefs:null}', ctx);
+  const a = ctx.__a; if (!a.words) { delete a.words; delete a.refs; }   // older checkouts logged sentences
+  return a;
 }
 // usage: node sim/compare.mjs <other checkout> — plays the same games on both and compares them move by move
 const A = load(process.argv[2], true);
@@ -39,7 +40,7 @@ function firstDiff(a, b) {
 }
 function pair(cfg, seed) {
   const a = play(A, cfg, seed), b = play(B, cfg, seed); n++;
-  const [ra, rb] = refsSeen.splice(0); refLines += ra.length; for (let i = 0; i < ra.length; i++) if (ra[i] !== rb[i] && ra[i] !== 'null') refDiff++;
+  const [ra, rb] = refsSeen.splice(0); refLines += ra.length; for (let i = 0; i < ra.length; i++) if (ra[i] !== rb[i] && ra[i] !== 'null') refDiff++;   // (lines where the other checkout linked a shared name)
   if (a.startsWith('ERR') || b.startsWith('ERR')) errs++;
   if (a === b) same++; else if (diffs.length < 5) diffs.push([JSON.stringify(cfg), seed, ...firstDiff(a, b)]);
 }

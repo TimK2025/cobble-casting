@@ -12,7 +12,7 @@ The short version is in `CLAUDE.md`.
 | --- | --- |
 | `cards/` | Card data: the Basic pool and its Effects (`effects.js`, with the Effect grammar), Training T1, Standard S1, Rink signature cards, practice cards, the Bank lines (`bank-cards.js`). Everything outside `cards/` imports card names from `cards/index.js` |
 | `engine/` | The rules: power calculation, personas, the Bank's helpers (`bank.js`) and the `Game` generator |
-| `narrate/` | The play-by-play in words: `lines.js` turns the engine's events into sentences (also Cob descriptions, outcome labels) |
+| `narrate/` | The game in words: `lines.js` turns the engine's events into sentences (also Cob descriptions, outcome labels); `state.js` reads one seat's view aloud ("where are we?") |
 | `ai/` | Computer players: the simple greedy one and the "clever" one |
 | `web/` | The visual table: rendering, driving the engine, modals, the Bank's table pieces, setup, Campaign, mid-game saving, tutorial |
 | `web/page/`, `web/styles/` | The page shell and stylesheets |
@@ -69,8 +69,12 @@ page byte for byte. What the guide asks for, and where it stands:
   and the rules check already do. An answer that isn't a legal choice is refused: the engine asks again with the
   reason (`rejected.why`), and never plays something the player didn't choose. Stage 2 is done (2026-12-06): the log
   records events as data (`{ ev: { k, seat, card ids, numbers… } }`, about 100 kinds; see `Game.say`), and
-  `narrate/lines.js` words them (`lineText`, `lineRefs`), word for word as the engine used to. Still to do: a `view(state, seat)` that
-  hides what a seat can't see, and `preview` for forecasts.
+  `narrate/lines.js` words them (`lineText`, `lineRefs`), word for word as the engine used to. Stage 3 is done
+  (2026-12-06): `game.view(seat)` (`engine/view.js`) is the table as one seat sees it, as plain data: their own hand,
+  counts for everything hidden, and `asking` (who acts next). `node sim/view-check.mjs` checks that no hidden card
+  shows in any seat's view and every card is accounted for; run it after changing `view.js` or where cards can go.
+  `narrate/state.js` puts a view into words for voice. The table still reads the Game directly; it moves to the view
+  with the UI overhaul. Still to do: `preview` for forecasts.
 - **Wrappers.** All gone (2026-12-05). The Bank's rules are in the `Game` methods, `calc` and `isActive`, its choices
   in `AI`, its display in `render`, `seatHTML`, `renderHand`, `constructInfo` and `openRules`. The Campaign, mid-game
   saving, the home screen and the tutorial are called directly from the functions they change: `startGame`, `follow`,

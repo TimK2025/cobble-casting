@@ -11,6 +11,7 @@ import {
   bankPut, bankRoom, isBankCode, setBankCards
 } from './bank.js';
 import { fromChoice, withChoices } from './choices.js';
+import { view } from './view.js';
 
 // the outcomes the play-by-play announces (the others are reported by their own events)
 const ANNOUNCED_OUTCOMES = new Set(['pongDestroyed', 'redirect', 'deflect', 'blockDestroyed', 'both', 'unblockable']);
@@ -31,7 +32,7 @@ export class Game {
     this.deck = []; this.discard = []; this.pulled = [];
     this.pong = null; this.block = null;
     this.log = []; this.step = 0; this.rallyNo = 0; this.receives = 0;
-    this.over = false; this.uid = 0;
+    this.over = false; this.uid = 0; this.asking = null;
     this.stats = { rallies: 0, receives: 0, outcomes: {}, noWins: 0 };
     this.buildDeck();
     // personas: chosen per player, or 'random' (dealt from the personas no one else chose)
@@ -261,6 +262,8 @@ export class Game {
   }
   discardPulled() { this.toDiscard(this.pulled); this.pulled = []; }
 
+  // the table as one seat sees it (engine/view.js); seat null = a spectator
+  view(seat = null) { return view(this, seat); }
   calc(cr, oppV = null, phase = PH.PLAY) { return calc(this, cr, oppV, phase); }
 
   // conservation check, used by tests
@@ -279,9 +282,10 @@ export class Game {
   //   needs-two-hand-cards · too-few-cards · too-many-modifiers · only-boosts
   *askValid(req, check) {
     withChoices(req);
+    this.asking = { seat: req.player, type: req.type, purpose: req.purpose || req.reason || null };
     for (;;) {
       const raw = yield req, a = fromChoice(req, raw), r = check(a);
-      if (!('why' in r)) { delete req.rejected; return r.ok; }
+      if (!('why' in r)) { delete req.rejected; this.asking = null; return r.ok; }
       this.stats.rejected = (this.stats.rejected || 0) + 1;
       req.rejected = { why: r.why, answer: raw };
     }

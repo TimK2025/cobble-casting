@@ -7,6 +7,7 @@ import {
   DEFS, PH, calc, calcPair, cardsOf, newCreation, selfDestroyed
 } from '../engine/power.js';
 import { OUTCOME_LABEL, describeCreation, lineRefs, lineText } from '../narrate/lines.js';
+import { BEAT_OF } from '../narrate/state.js';
 import { isBankCode } from '../engine/bank.js';
 import { SLOT_NAME } from '../engine/game.js';
 import { AI } from '../ai/basic.js';
@@ -940,7 +941,6 @@ function firingSet(g, P, B, pRes, bRes) {
   return set;
 }
 const BEATS = [['Incoming', [[1, 'Incoming'], [2, 'Auto Hit']]], ['React', [[3, 'React']]], ['Resolve', [[4, 'Immediate'], [5, 'Unblockable'], [6, 'Collide: Effects'], [7, 'Collide: Power vs Power']]]];
-const BEAT_OF = { 1: 'Incoming', 2: 'Incoming · Automatic Hit', 3: 'React', 4: 'Resolve · Immediate', 5: 'Resolve · Unblockable', 6: 'Resolve · Collide · Effects', 7: 'Resolve · Collide · Power vs Power' };
 function renderArena() {
   const g = UI.game, P = g.pong, B = g.block;
   // three beats each time a Puck arrives; the engine's step numbers stay internal
