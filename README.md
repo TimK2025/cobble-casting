@@ -12,7 +12,7 @@ The short version is in `CLAUDE.md`.
 | --- | --- |
 | `cards/` | Card data: the Basic pool and its Effects (`effects.js`, with the Effect grammar), Training T1, Standard S1, Rink signature cards, practice cards, the Bank lines (`bank-cards.js`). Everything outside `cards/` imports card names from `cards/index.js` |
 | `engine/` | The rules: power calculation, personas, the Bank's helpers (`bank.js`) and the `Game` generator |
-| `narrate/` | The game in words: `lines.js` turns the engine's events into sentences (also Cob descriptions, outcome labels); `state.js` reads one seat's view aloud ("where are we?") |
+| `narrate/` | The game in words: `lines.js` turns the engine's events into sentences (also Cob descriptions, outcome labels); `state.js` reads one seat's view aloud ("where are we?"); forecasts and refusals in words |
 | `ai/` | Computer players: the simple greedy one and the "clever" one |
 | `web/` | The visual table: rendering, driving the engine, modals, the Bank's table pieces, setup, Campaign, mid-game saving, tutorial |
 | `web/page/`, `web/styles/` | The page shell and stylesheets |
@@ -74,7 +74,13 @@ page byte for byte. What the guide asks for, and where it stands:
   counts for everything hidden, and `asking` (who acts next). `node sim/view-check.mjs` checks that no hidden card
   shows in any seat's view and every card is accounted for; run it after changing `view.js` or where cards can go.
   `narrate/state.js` puts a view into words for voice. The table still reads the Game directly; it moves to the view
-  with the UI overhaul. Still to do: `preview` for forecasts.
+  with the UI overhaul. Stage 4 is done (2026-12-06): `game.preview(request, answer)` (`engine/preview.js`) says
+  what a Cob answer would be before it's sent: `ok`/`why` (the same check the engine uses), Total Power, Elements,
+  Unblockable, whether it destroys itself, and as a Block the forecast outcome and the incoming Puck's Total Power.
+  The computer players' Block forecast (`predictOutcome`) lives there too. The build panel and the phone build screen
+  show the engine's preview; `narrate/lines.js` words it (`previewText`) and words refusals (`refusalText`).
+  `node sim/preview-check.mjs` checks that preview and the engine agree. The table still works out the Power shown
+  on Cobs already on the table and on Banked cards itself.
 - **Wrappers.** All gone (2026-12-05). The Bank's rules are in the `Game` methods, `calc` and `isActive`, its choices
   in `AI`, its display in `render`, `seatHTML`, `renderHand`, `constructInfo` and `openRules`. The Campaign, mid-game
   saving, the home screen and the tutorial are called directly from the functions they change: `startGame`, `follow`,

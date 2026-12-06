@@ -366,3 +366,11 @@ function bankBuffs(game, cr) {
   for (const cob of p.bank) if (!isBlind(cob)) for (const c of visibleCards(cob)) for (const e of (EFFECTS[c.def.id] || [])) if (e.w === 'K' && e.k === 'bankBuff' && e.role === cr.role) out.push([c, e]);
   return out;
 }
+// a Block's Immediate Effects that will happen (Battle Rage turns them all Puck-only)
+export function activeImmediates(block) {
+  const out = [];
+  const br = visibleCards(block).some(c => c.def.id === 'Battle Rage');
+  if (br) return out; // all effects become Puck-only
+  for (const c of visibleCards(block)) for (const e of (EFFECTS[c.def.id] || [])) if (e.w === 'IM') out.push([c, e]);
+  return out;
+}

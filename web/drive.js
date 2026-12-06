@@ -1,7 +1,7 @@
 // ----- driving the engine ----------------------------------------------------------
 import { AI } from '../ai/basic.js';
 import { toChoice } from '../engine/choices.js';
-import { lineText } from '../narrate/lines.js';
+import { lineText, refusalText } from '../narrate/lines.js';
 import {
   $, BEAT, DRAG, RINKS, TABLE, UI, beat, buildSel, esc, humans, placeCard, poolFor, render, renderBuild,
   renderPlayback, renderPrompt
@@ -95,20 +95,10 @@ export async function advance(answer) {
   render(); renderPlayback();
 }
 // why the engine refused an answer (engine/game.js askValid), in the table's words
-export function rejectWords(req) {
-  const g = UI.game, why = req.rejected && req.rejected.why;
-  return {
-    'not-a-choice': 'That isn\'t one of the choices.', 'wrong-count': `Choose ${req.count} card${req.count > 1 ? 's' : ''}.`,
-    'no-take-hit': 'You can\'t Take the Hit here: Cobble a Cob.', 'card-twice': 'A card can only be used once.',
-    'exact-count': `Use exactly ${req.exact} cards.`, 'use-all': 'Use every card.', 'banked-core': 'A Banked card can\'t be the Core.',
-    'needs-two-hand-cards': 'Banked cards join only once the Cob has two cards from your hand.',
-    'too-few-cards': `A Cob needs at least ${g.opts.minCob} cards — add a Strengthen, Enhance or Boost.`,
-    'too-many-modifiers': 'That Cob has too many Modifiers.', 'only-boosts': 'Blizzard can only take Boosts.',
-  }[why] || 'That answer isn\'t allowed here.';
-}
+export function rejectWords(req) { return refusalText(UI.game, req, req.rejected && req.rejected.why); }
 function crash(e) {
   console.error(e);
-  UI.game.say('Engine error: ' + e.message + ' — please copy the log and send it over.', 'bad');
+  UI.game.say({ k: 'engineError', message: e.message }, 'bad');
   UI.busy = false; render();
 }
 

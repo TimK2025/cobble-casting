@@ -2,7 +2,7 @@
 import { CARD_DATA, CLASSIC4, EFFECTS, STANDARD_RECIPE, STD_T1_RARITY } from '../cards/index.js';
 import { PERSONAS, PERSONA_IDS, tutorialStages } from './personas.js';
 import {
-  PH, activeEffects, calc, calcPair, cardsOf, collideResult, compOf,
+  PH, activeEffects, activeImmediates, calc, calcPair, cardsOf, collideResult, compOf,
   effSrc, hasEffect, isBlind, mulberry32, newCreation, powerVsPower, removeFromCreation,
   replaceCard, selfDestroyed, setMonoTraining, visibleCards
 } from './power.js';
@@ -12,6 +12,7 @@ import {
 } from './bank.js';
 import { fromChoice, withChoices } from './choices.js';
 import { view } from './view.js';
+import { preview } from './preview.js';
 
 // the outcomes the play-by-play announces (the others are reported by their own events)
 const ANNOUNCED_OUTCOMES = new Set(['pongDestroyed', 'redirect', 'deflect', 'blockDestroyed', 'both', 'unblockable']);
@@ -32,7 +33,7 @@ export class Game {
     this.deck = []; this.discard = []; this.pulled = [];
     this.pong = null; this.block = null;
     this.log = []; this.step = 0; this.rallyNo = 0; this.receives = 0;
-    this.over = false; this.uid = 0; this.asking = null;
+    this.over = false; this.uid = 0; this.asking = null; this.checks = new WeakMap();
     this.stats = { rallies: 0, receives: 0, outcomes: {}, noWins: 0 };
     this.buildDeck();
     // personas: chosen per player, or 'random' (dealt from the personas no one else chose)
@@ -264,6 +265,9 @@ export class Game {
 
   // the table as one seat sees it (engine/view.js); seat null = a spectator
   view(seat = null) { return view(this, seat); }
+  // what a Cob answer to a construct request would be: { ok, why, power, unblockable, elements, selfDestroys,
+  // outcome (a Block: the forecast), puck (a Block: the incoming Puck's Total Power) } (engine/preview.js)
+  preview(req, ans) { const c = this.checks.get(req); return c ? preview(this, req, ans, c.pool, c.opts) : null; }
   calc(cr, oppV = null, phase = PH.PLAY) { return calc(this, cr, oppV, phase); }
 
   // conservation check, used by tests
@@ -349,6 +353,7 @@ export class Game {
     if (bankCards.length) opts = { ...opts, bankCards, signet: this.players[pid].kit === 'signet' && !this.players[pid].kitSpent };
     const vpool = bankCards.length ? pool.concat(bankCards) : pool;
     const req = { type: 'construct', player: pid, ...opts, pool, fromHand };
+    this.checks.set(req, { pool: vpool, opts });   // what its answers are checked against, for preview
     // when no legal Cob can be built from this pool (e.g. an exact-count Pull), nothing can be asked: the caller falls back
     if (!opts.allowHit && !this.legalCobExists(pool, opts)) return null;
     const cr = yield* this.askValid(req, a => { const v = this.validate(a, vpool, opts); return typeof v === 'string' && v !== 'hit' ? { why: v } : { ok: v }; });
@@ -1504,11 +1509,4 @@ const BASIC60_RECIPE = [
 ];
 export const SLOT_NAME = { core: 'Core', str: 'Strengthen', enh: 'Enhance', boo: 'Boost' };
 
-export function activeImmediates(block) {
-  const out = [];
-  const br = visibleCards(block).some(c => c.def.id === 'Battle Rage');
-  if (br) return out; // all effects become Puck-only
-  for (const c of visibleCards(block)) for (const e of (EFFECTS[c.def.id] || [])) if (e.w === 'IM') out.push([c, e]);
-  return out;
-}
 

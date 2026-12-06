@@ -4,6 +4,7 @@
 // (the deck plus the other players' hands), sized to that opponent's hand.
 // ---------------------------------------------------------------------------
 import { PH, calc, cardsOf, rawEffects, selfDestroyed } from '../engine/power.js';
+import { predictOutcome } from '../engine/preview.js';
 import { AI } from './basic.js';
 export const SMART = {
   rng(game) {                           // its own random stream, so it never disturbs the game's dealing
@@ -85,7 +86,7 @@ export const SMART = {
   blockScorer(game, me, pong, handSize) {
     const targets = game.players.filter(p => p.id !== me).map(p => ({ id: p.id, s: SMART.blockSamples(game, me, p.id, 16) }));
     return cr => {
-      const o = AI.predictBlock(game, pong, cr);
+      const o = predictOutcome(game, pong, cr);
       let v = { pongDestroyed: 6, redirect: 8, deflect: 6, both: 5, blockDestroyed: -50 }[o] ?? 0;
       if (o === 'deflect' && game.deflectTarget(me) === me) v = -50;
       if (o === 'pongDestroyed') {

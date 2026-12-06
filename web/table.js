@@ -4,7 +4,7 @@
 import { ART, CARD_DATA, EFFECTS, ELEMENTS, FLAVOR, ICONS, STD_T1_RARITY } from '../cards/index.js';
 import { PERSONAS, PERSONA_IDS } from '../engine/personas.js';
 import {
-  DEFS, PH, calc, calcPair, cardsOf, newCreation, selfDestroyed
+  DEFS, PH, calc, calcPair, cardsOf, newCreation
 } from '../engine/power.js';
 import { OUTCOME_LABEL, describeCreation, lineRefs, lineText } from '../narrate/lines.js';
 import { BEAT_OF } from '../narrate/state.js';
@@ -1008,29 +1008,24 @@ function cobInfo(req) {
   const g = UI.game;
   const cr = buildSel(req);
   if (!cr) return { html: '', warn: '', power: null, outcome: null };
-  const used = cardsOf(cr).length - (req.fixedCore ? 1 : 0);
+  // the engine's forecast for this answer (engine/preview.js): whether it would be taken, Total Power, outcome
+  let pv = null; try { pv = g.preview(req, AI.toAnswer(cr)); } catch (e) { console.error(e); }
   let msg = '';
-  if (req.exact && used !== req.exact) msg = `Use exactly ${req.exact} card${req.exact > 1 ? 's' : ''}.`;
-  if (req.mustAll && used !== poolFor(req).length) msg = `Use all ${poolFor(req).length} cards.`;
-  const v = g.validate(AI.toAnswer(cr), poolFor(req).concat(req.fixedCore ? [req.fixedCore] : []), { ...req, fixedCore: null, exact: null, mustAll: null });
-  if (v === 'only-boosts') msg = 'Blizzard cannot have Modifiers except Boosts.';
+  if (pv && pv.why === 'exact-count') msg = `Use exactly ${req.exact} card${req.exact > 1 ? 's' : ''}.`;
+  if (pv && pv.why === 'use-all') msg = `Use all ${poolFor(req).length} cards.`;
+  if (pv && pv.why === 'only-boosts') msg = 'Blizzard cannot have Modifiers except Boosts.';
   let pred = '', power = null, outcome = null, els = null, res = null;
-  try {
-    if (cr.role === 'block' && g.pong && g.pong.cr) {
-      outcome = AI.predictBlock(g, g.pong.cr, cr);
-      const { p, b } = calcPair(g, g.pong.cr, cr, PH.PVP);
-      power = b.power; els = b.els; res = b;
-      if (helpOn('forecast')) pred = `<div class="pred o-${outcome}"><span>Forecast</span><b>${OUTCOME_LABEL[outcome] || outcome}</b><em>Block ${b.power} vs Puck ${p.power}${p.unblockable ? ' · Puck is Unblockable' : ''}</em></div>`;
-      pred += powerLine(b, cr);
+  if (pv && pv.power != null) {
+    res = pv.res; power = pv.power; els = res.els;
+    if (pv.puck) {
+      outcome = pv.outcome;
+      if (helpOn('forecast')) pred = `<div class="pred o-${outcome}"><span>Forecast</span><b>${OUTCOME_LABEL[outcome] || outcome}</b><em>Block ${pv.power} vs Puck ${pv.puck.power}${pv.puck.unblockable ? ' · Puck is Unblockable' : ''}</em></div>`;
+      pred += powerLine(res, cr);
       if (!helpOn('forecast')) outcome = null;
-    } else {
-      const r = calc(g, cr, null, PH.PLAY);
-      power = r.power; els = r.els; res = r;
-      pred = `${r.unblockable ? '<div class="pred"><b>Unblockable</b></div>' : ''}${powerLine(r, cr)}`;
-    }
-  } catch (e) { console.error(e); }
-  if (selfDestroyed(g, cr)) msg = (msg ? msg + ' ' : '') + 'This Cob would destroy itself.';
-  return { html: `<div class="pp-title">${linkNames(esc(describeCreation(cr)), refsOf(cardsOf(cr)))}</div>${pred}${msg ? `<div class="warn">${msg}</div>` : ''}`, warn: msg, power, outcome, els, res };
+    } else pred = `${pv.unblockable ? '<div class="pred"><b>Unblockable</b></div>' : ''}${powerLine(res, cr)}`;
+  }
+  if (pv && pv.selfDestroys) msg = (msg ? msg + ' ' : '') + 'This Cob would destroy itself.';
+  return { html: `<div class="pp-title">${linkNames(esc(describeCreation(cr)), refsOf(cardsOf(cr)))}</div>${pred}${msg ? `<div class="warn">${msg}</div>` : ''}`, warn: msg, power, outcome, els, res, puck: pv && pv.puck };
 }
 
 export function renderPrompt() {

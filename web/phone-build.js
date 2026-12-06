@@ -2,7 +2,6 @@
 // On a phone, Cobbling opens a full-screen sheet: the incoming Puck at the top, your Cob in the middle with a live forecast,
 // your hand as readable rows below. Tap a hand card to see where it can go (Core / Strengthen / Enhance / Boost, each with
 // what it would do); tap a card in the Cob to move it or take it back. No tooltips or card pop-ups while the sheet is open.
-import { PH, calc, calcPair } from '../engine/power.js';
 import { OUTCOME_LABEL } from '../narrate/lines.js';
 import { SLOT_NAME } from '../engine/game.js';
 import {
@@ -65,7 +64,7 @@ function renderBuildSheetCore() {
   let puck = '';
   if (purpose === 'block' && g.pong && g.pong.cr && g.pong.cr.core) {
     const P = g.pong.cr;
-    let pp = null; try { pp = cr ? calcPair(g, P, cr, PH.PVP).p : calc(g, P, null, PH.PLAY); } catch (e) {}
+    let pp = null; try { pp = cr ? info.puck : g.preview(req, null).puck; } catch (e) {}   // the engine's numbers: Power vs Power with your Block, or the Puck alone
     // laid out by position, like your own Cob: Strengthens show only their icons (covered), Boosts are face down
     const row = (z, cs) => cs.length ? `<div class="bs-zone bsz-${z}"><span class="bs-zn">${SLOT_NAME[z]}</span><div class="bs-row">${cs}</div></div>` : '';
     puck = `<div class="bs-puck" data-role="pong"><div class="bs-lab">Incoming Puck${pp && helpOn('power') ? ` <b class="bs-pp">${pp.power}</b>` : ''}${pp && pp.unblockable ? ' <span class="bs-o o-unblockable">Unblockable</span>' : ''}</div>

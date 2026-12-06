@@ -2,13 +2,12 @@
 // Cobble Casting — simple computer opponents (greedy, rules-aware, no lookahead)
 // ---------------------------------------------------------------------------
 // how good a Block's outcome is, for adding Banked cards to a Block
-import { CLASSIC4, EFFECTS } from '../cards/index.js';
+import { EFFECTS } from '../cards/index.js';
 import {
-  PH, calc, calcPair, cardsOf, collideResult, hasEffect, isBlind, newCreation, powerVsPower, rawEffects,
-  selfDestroyed, visibleCards
+  PH, calc, cardsOf, isBlind, newCreation, rawEffects, selfDestroyed, visibleCards
 } from '../engine/power.js';
 import { ARENA_SEAT, bankCob, bankDecode, hasBankFx, isBankCode } from '../engine/bank.js';
-import { activeImmediates } from '../engine/game.js';
+import { predictOutcome } from '../engine/preview.js';
 import { SMART } from './smart.js';
 const OUT_RANK = { pongDestroyed: 4, redirect: 3, deflect: 2, both: 2, blockDestroyed: 0, unblockable: 0 };
 export const AI = {
@@ -51,38 +50,8 @@ export const AI = {
     return v;
   },
 
-  predictBlock(game, pong, block) {
-    const imms = activeImmediates(block);
-    let o = null;
-    for (const [, e] of imms) {
-      const { p, b } = calcPair(game, pong, block, PH.OPPOSED);
-      if (e.k === 'redirect' || e.k === 'echo' || e.k === 'wisp') o = 'redirect';
-      else if (e.k === 'commandRedirect' && p.view.has('mind')) o = 'redirect';
-      else if (e.k === 'destroyPong' || e.k === 'energyDrain') o = 'pongDestroyed';
-      else if (e.k === 'charm' && p.view.has('mind')) o = 'pongDestroyed';
-      else if (e.k === 'polymorph') o = 'both';
-      else if (e.k === 'gust' && b.power >= 3) o = 'deflect';
-      else if (e.k === 'deflect' || (e.k === 'fogDeflect' && block.boo.length) || (e.k === 'wallDeflect' && CLASSIC4.every(el => b.view.has(el)))) o = 'deflect';
-      else if (e.k === 'cerberus' && !(p.view.has('darkness') && p.view.has('life'))) o = 'pongDestroyed';
-      if (o) break;
-    }
-    if (!o) {
-      if (selfDestroyed(game, block)) return 'blockDestroyed';
-      const { p } = calcPair(game, pong, block, PH.OPPOSED);
-      if (p.unblockable) return 'blockDestroyed';
-      const col = collideResult(game, pong, block);
-      if (col.pd && col.bd) o = 'both';
-      else if (col.pd) o = 'pongDestroyed';
-      else if (col.bd) o = 'blockDestroyed';
-      else o = powerVsPower(game, pong, block, PH.PVP).outcome;
-    }
-    if (o === 'pongDestroyed' && hasEffect(game, pong, 'phoenix')) o = 'deflect';
-    if (o === 'pongDestroyed' && hasEffect(game, block, 'shield')) o = 'redirect';
-    if ((o === 'pongDestroyed' || o === 'redirect') && hasEffect(game, block, 'fog')) o = 'deflect';
-    return o;
-  },
   blockValue(game, pong, block, me) {
-    const o = AI.predictBlock(game, pong, block);
+    const o = predictOutcome(game, pong, block);
     const V = { pongDestroyed: 10, redirect: 9, deflect: 7, both: 6, blockDestroyed: -50 };
     let v = V[o] ?? 0;
     if (o === 'deflect' && game.deflectTarget(me) === me) v = -50;
@@ -130,7 +99,7 @@ export const AI = {
     const sorted = bank.slice().sort((a, b) => b.def.base - a.def.base);
     try {
       if (req.purpose === 'block' && game.pong && game.pong.cr) {
-        const rank = cr => (cr && typeof cr === 'object') ? (OUT_RANK[AI.predictBlock(game, game.pong.cr, cr)] ?? 0) : -1;
+        const rank = cr => (cr && typeof cr === 'object') ? (OUT_RANK[predictOutcome(game, game.pong.cr, cr)] ?? 0) : -1;
         const r0 = rank(build([])); let add = [], best = r0, bestAdd = [];
         for (const c of sorted) { add = add.concat([c]); const r = rank(build(add)); if (r > best) { best = r; bestAdd = add.slice(); } if (r >= 4) break; }
         return best > r0 ? { ...base, str: (base.str || []).concat(bestAdd.map(c => c.uid)) } : base;

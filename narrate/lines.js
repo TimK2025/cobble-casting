@@ -182,8 +182,33 @@ export function eventText(g, e) {
     case 'bankStops': return `The Bank stops the Puck — ${P(e.seat)} draws and Serves.`;
     case 'carom': return `${persona(e.persona)} (${P(e.seat)}) plays the carom.`;
     case 'bankDeflect': return `The Puck is Deflected off the Bank to ${P(e.seat)}.`;
+    case 'engineError': return `Engine error: ${e.message} — please copy the log and send it over.`;
   }
   return `[${e.k}]`;   // an event this file doesn't word yet
+}
+
+// why the engine refused an answer (rejected.why, or preview's why), in words
+export function refusalText(g, req, why) {
+  return {
+    'not-a-choice': 'That isn\'t one of the choices.', 'wrong-count': `Choose ${req.count} card${req.count > 1 ? 's' : ''}.`,
+    'no-take-hit': 'You can\'t Take the Hit here: Cobble a Cob.', 'card-twice': 'A card can only be used once.',
+    'exact-count': `Use exactly ${req.exact} cards.`, 'use-all': 'Use every card.', 'banked-core': 'A Banked card can\'t be the Core.',
+    'needs-two-hand-cards': 'Banked cards join only once the Cob has two cards from your hand.',
+    'too-few-cards': `A Cob needs at least ${g.opts.minCob} cards — add a Strengthen, Enhance or Boost.`,
+    'too-many-modifiers': 'That Cob has too many Modifiers.', 'only-boosts': 'Blizzard can only take Boosts.',
+  }[why] || 'That answer isn\'t allowed here.';
+}
+
+// a forecast (game.preview) in words, for voice: "Total Power 7, Fire and Life. As a Block: Puck is Redirected (Block 7 vs Puck 9)."
+export function previewText(g, req, pv) {
+  if (!pv) return '';
+  const out = [];
+  if (pv.power != null) out.push(`Total Power ${pv.power}${pv.elements.length ? ', ' + pv.elements.map(EL_NAME_E).join(', ') : ''}${pv.unblockable ? ', Unblockable' : ''}.`);
+  if (pv.outcome) out.push(`Forecast: ${OUTCOME_LABEL[pv.outcome]} (Block ${pv.power} vs Puck ${pv.puck.power}${pv.puck.unblockable ? ', the Puck is Unblockable' : ''}).`);
+  else if (pv.puck) out.push(`The incoming Puck has Total Power ${pv.puck.power}${pv.puck.unblockable ? ' and is Unblockable' : ''}.`);
+  if (pv.selfDestroys) out.push('This Cob would destroy itself.');
+  if (pv.why && pv.why !== 'hit') out.push(refusalText(g, req, pv.why));
+  return out.join(' ');
 }
 
 // the card ids an event names (for card links on the table)
