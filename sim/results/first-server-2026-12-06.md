@@ -59,3 +59,9 @@ from their hand, then Serves (no deck card). 600 games each, same seeds. First S
 | 3 (33%) | 30.4% ±3.7 | 37.1% ±3.9 | 44.8% ±4.0 | 44.4% ±4.0 |
 | 4 (25%) | 14.2% ±2.8 | 28.6% ±3.6 | 31.3% ±3.7 | 25.2% ±3.5 |
 | 5 (20%) | 11.5% ±2.6 | 18.7% ±3.1 | 23.8% ±3.4 | 21.3% ±3.3 |
+
+## Adopted (Tim, 2026-12-06)
+
+The game's rule is now: the lowest card Serves first and keeps it; with 3 or more players they then Collect one card
+from their hand before Serving; with 2 players they only keep it. sim/baseline.json updated: 2 players unchanged;
+3–5 players about 0.2–0.6 fewer Rallies per game (the first Server starts one card closer to the end).

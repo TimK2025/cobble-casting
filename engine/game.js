@@ -792,8 +792,11 @@ export class Game {
     }
     const first = tied[0];
     const won = last[first];
-    yield { type: 'tick', label: 'firstwin', pid: first, card: won };
-    const pay = this.opts.firstPay || 'revealed';
+    // the game's rule (Tim, 2026-12-06, from the first-Server draw test): the first Server keeps their revealed card,
+    // then, with 3 or more players, Collects one card from their hand before Serving (it makes up for the extra Serve);
+    // with 2 players they only keep it. Other firstPay values are test rules (sim/seats.mjs --first-pay).
+    const pay = this.opts.firstPay || (this.players.length >= 3 ? 'collectOneNoDraw' : 'revealed');
+    yield { type: 'tick', label: 'firstwin', pid: first, card: won, collect: pay === 'collectOneNoDraw' || pay === 'collectOne' };
     if (pay === 'revealed') {
       this.players[first].hand.push(won);
       this.toDiscard(revealed.filter(c => c !== won));

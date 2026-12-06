@@ -92,7 +92,7 @@ export async function firstWinFx(req, my) {
   if (!o) return;
   const st = o.querySelector(`.fd-seat[data-fd="${req.pid}"]`);
   const v = o.querySelector('.fd-verdict');
-  v.classList.remove('tie'); v.innerHTML = `<b>${esc(g.pname(req.pid))}</b> Serves first, and keeps ${esc(req.card.def.name)}`; v.classList.add('show', 'win');
+  v.classList.remove('tie'); v.innerHTML = `<b>${esc(g.pname(req.pid))}</b> Serves first, and keeps ${esc(req.card.def.name)}${req.collect ? ', then Collects a card' : ''}`; v.classList.add('show', 'win');
   fdAnim(v, [{ transform: 'scale(.7)', opacity: 0 }, { transform: 'scale(1.12)', opacity: 1, offset: .6 }, { transform: 'scale(1)', opacity: 1 }], { duration: 520, easing: 'ease-out' });
   if (st) { st.classList.add('win'); fdAnim(st.querySelector('.fd-slot'), [{ transform: 'scale(1)' }, { transform: 'scale(1.16)', offset: .5 }, { transform: 'scale(1.08)' }], { duration: 600, easing: 'ease-out', fill: 'forwards' }); }
   await beat(cpOn() ? 700 * k : 1500 * k); if (my !== UI.token) return;
@@ -426,7 +426,7 @@ export async function personaIntro() {
     return `<div class="mp-row${p.ai ? '' : ' me'}"><span class="mp-badge">${el ? ic(el) : `<b>${esc((p.name || '?').charAt(0))}</b>`}</span>
       <div class="mp-txt"><div class="mp-name"><b>${esc(p.name)}</b>${plays} <span class="mp-who">${who}</span></div>${ability}${pe && pe.blurb ? `<div class="mp-blurb">${esc(pe.blurb)}</div>` : ''}</div></div>`;
   };
-  const first = g.opts.firstServer != null ? `${esc(g.pname(g.opts.firstServer))} Serve${g.players[g.opts.firstServer].ai ? 's' : ''} first.` : 'A card draw decides who Serves first: lowest Base Power.';
+  const first = g.opts.firstServer != null ? `${esc(g.pname(g.opts.firstServer))} Serve${g.players[g.opts.firstServer].ai ? 's' : ''} first.` : `A card draw decides who Serves first: lowest Base Power. They keep that card${g.players.length >= 3 ? ', then Collect one card from their hand before Serving' : ''}.`;
   await new Promise(res => {
     UI.personaWait = res;
     openModal('Meet the players', `<div class="meet">
