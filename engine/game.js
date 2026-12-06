@@ -783,7 +783,8 @@ export class Game {
     while (tied.length > 1 && round < 20) {
       round++;
       const dealt = tied.map(id => { const c = this.drawTop(); revealed.push(c); last[id] = c; return [id, c]; });
-      const low = Math.min(...dealt.map(([, c]) => c.def.base));
+      // test rule firstBy 'high' (Tim, 2026-12-06): the highest card Serves first; the game's rule is the lowest
+      const high = this.opts.firstBy === 'high', low = (high ? Math.max : Math.min)(...dealt.map(([, c]) => c.def.base));
       const nextTied = dealt.filter(([, c]) => c.def.base === low).map(([id]) => id);
       yield { type: 'tick', label: 'firstdraw', round, dealt, low, tied: nextTied };
       yield* this.note({ k: 'firstDraw', cards: dealt.map(([id, c]) => ({ seat: id, card: c.def.id, base: c.def.base })) });
@@ -797,7 +798,18 @@ export class Game {
       this.players[first].hand.push(won);
       this.toDiscard(revealed.filter(c => c !== won));
       this.firstServer = first; this.revealed = null;
-      yield* this.note({ k: 'firstDrawWon', seat: first, card: won.def.id }, 'big');
+      yield* this.note({ k: 'firstDrawWon', seat: first, card: won.def.id, ...(this.opts.firstBy === 'high' ? { high: true } : {}) }, 'big');
+    } else if (pay === 'collectOne') {
+      // test rule (Tim, 2026-12-06): the first Server takes their revealed card and one from the deck, Collects one
+      // card from their hand, then Serves
+      const p = this.players[first];
+      p.hand.push(won);
+      this.toDiscard(revealed.filter(c => c !== won));
+      this.firstServer = first; this.revealed = null;
+      const t = this.drawTop(); if (t) p.hand.push(t);
+      yield* this.note({ k: 'firstDrawCollectOne', seat: first, card: won.def.id, drew: !!t, ...(this.opts.firstBy === 'high' ? { high: true } : {}) }, 'big');
+      const [c] = yield* this.chooseCards(first, p.hand, 'Collect a card from your hand', 1, 'collect');
+      if (c) { p.hand.splice(p.hand.indexOf(c), 1); p.coll.push(c); yield* this.note({ k: 'collect', seat: first, card: this.opts.revealCollect ? c.def.id : null, base: this.opts.revealCollect ? c.def.base : null }); }
     } else if (pay === 'collect') {
       // test rule (Tim, 2026-12-06): the first Server Collects their revealed card, then draws 1 to start Serving
       this.players[first].coll.push(won);

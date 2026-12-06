@@ -34,3 +34,16 @@ The first Server Collects their lowest revealed card, then draws 1 (`--first-pay
 
 With a card already Collected the first Server is the leader, and the computer players aim at the leader
 (ai/smart.js weighs a target's Collection size), so the first Server Takes more Hits and Serves more.
+
+## Variants: highest card first, and Collect one (Tim, 2026-12-06)
+
+high = the highest revealed card Serves first (keeps it). lowcollect / highcollect = the lowest / highest card Serves first,
+takes their revealed card and one from the deck into hand, Collects one card from their hand, then Serves.
+600 games each, same seeds. First Server's win rate:
+
+| players (fair) | game's rule | high | lowcollect | highcollect |
+|---|---|---|---|---|
+| 2 (50%) | 50.2% ±4.0 | 48.3% ±4.0 | 71.5% ±3.6 | 74.3% ±3.5 |
+| 3 (33%) | 30.4% ±3.7 | 31.5% ±3.7 | 44.4% ±4.0 | 46.6% ±4.0 |
+| 4 (25%) | 14.2% ±2.8 | 20.3% ±3.2 | 25.2% ±3.5 | 30.5% ±3.7 |
+| 5 (20%) | 11.5% ±2.6 | 13.4% ±2.7 | 21.3% ±3.3 | 24.8% ±3.5 |

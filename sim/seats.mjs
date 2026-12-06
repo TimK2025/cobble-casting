@@ -3,7 +3,8 @@
 //   --random-first skips the first-player draw: seats take turns Serving first, and the first Server's
 //   extra card comes from the top of the deck instead of being the lowest card revealed.
 //   --first-pay X keeps the draw but pays the first Server differently (a test rule, engine option firstPay):
-//   revealed (the game's rule) · best · top · top2 · none · both · collect (the revealed card is Collected, then draw 1).
+//   revealed (the game's rule) · best · top · top2 · none · both · collect (the revealed card is Collected, then draw 1) ·
+//   collectOne (the revealed card and one from the deck go to hand, then Collect one). --first-high: the highest card Serves first.
 // Reports, by seat and by position after the first Server (0 = the first Server, 1 = the next seat, …):
 // win rate, Hits Taken per game, and how often a Server chose that player as the target.
 import { Game } from '../engine/game.js';
@@ -19,7 +20,7 @@ for (let k = 0; k < N; k++) {
   const seed = (Math.imul(k + 1 + off, 2654435761) >>> 0) % 1e9;
   try {
     const players = Array.from({ length: n }, (_, i) => ({ name: 'P' + (i + 1), ai: true, persona: 'random' }));
-    const g = new Game({ ...BASE, players, seed, ...(process.argv.includes('--random-first') ? { firstServer: k % n } : {}), ...(process.argv.includes('--first-pay') ? { firstPay: process.argv[process.argv.indexOf('--first-pay') + 1] } : {}), ...(bank ? { bank: true, bankCap: 3, bankArena: 'none', bankKit: true } : {}) });
+    const g = new Game({ ...BASE, players, seed, ...(process.argv.includes('--random-first') ? { firstServer: k % n } : {}), ...(process.argv.includes('--first-pay') ? { firstPay: process.argv[process.argv.indexOf('--first-pay') + 1] } : {}), ...(process.argv.includes('--first-high') ? { firstBy: 'high' } : {}), ...(bank ? { bank: true, bankCap: 3, bankArena: 'none', bankKit: true } : {}) });
     const it = g.run(); let res = it.next();
     while (!res.done) { const q = res.value; if (q.type === 'over') break; res = q.type === 'tick' ? it.next() : it.next(AI.answer(g, q)); }
     const f = g.firstServer, pos = s => (s - f + n) % n;
@@ -38,7 +39,7 @@ for (let k = 0; k < N; k++) {
   } catch (e) { S.errors++; }
 }
 const r = (a, d) => a.map(x => +(x / Math.max(1, d)).toFixed(3));
-console.log(JSON.stringify({ players: n, bank, firstPay: process.argv.includes('--first-pay') ? process.argv[process.argv.indexOf('--first-pay') + 1] : (process.argv.includes('--random-first') ? 'random-first' : 'revealed'), games: S.games, errors: S.errors,
+console.log(JSON.stringify({ players: n, bank, firstBy: process.argv.includes('--first-high') ? 'high' : 'low', firstPay: process.argv.includes('--first-pay') ? process.argv[process.argv.indexOf('--first-pay') + 1] : (process.argv.includes('--random-first') ? 'random-first' : 'revealed'), games: S.games, errors: S.errors,
   firstServerBySeat: r(S.firstServer, S.games),
   winRateBySeat: r(S.winBySeat, S.games), winRateByPosition: r(S.winByPos, S.games),
   hitsPerGameBySeat: r(S.hitsBySeat, S.games), hitsPerGameByPosition: r(S.hitsByPos, S.games),
