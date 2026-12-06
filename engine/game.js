@@ -275,9 +275,20 @@ export class Game {
   }
 
   // -- generic requests
-  // every request lists its choices with ids (engine/choices.js); the answer may name a choice by its id
-  *ask(req) { const a = yield withChoices(req); return fromChoice(req, a); }
-  badAnswer() { this.stats.badAnswers = (this.stats.badAnswers || 0) + 1; }   // not one of the listed choices: the engine picked for them
+  // every request lists its choices with ids (engine/choices.js); the answer may name a choice by its id.
+  // check(answer) returns { ok: value } or { why: code }. An answer that isn't a legal choice is refused: the same
+  // request comes again with rejected: { why, answer }, until a legal answer arrives. Codes (the front end words them):
+  //   not-a-choice · wrong-count · no-take-hit · card-twice · exact-count · use-all · banked-core ·
+  //   needs-two-hand-cards · too-few-cards · too-many-modifiers · only-boosts
+  *askValid(req, check) {
+    withChoices(req);
+    for (;;) {
+      const raw = yield req, a = fromChoice(req, raw), r = check(a);
+      if (!('why' in r)) { delete req.rejected; return r.ok; }
+      this.stats.rejected = (this.stats.rejected || 0) + 1;
+      req.rejected = { why: r.why, answer: raw };
+    }
+  }
   *tick(label) { yield { type: 'tick', label }; }
 
   *chooseTarget(pid, reason, exclude = [pid]) {
@@ -291,9 +302,7 @@ export class Game {
       (this.arenaBank || []).forEach((cob, i) => codes.push(bankCode(ARENA_SEAT, i)));
       if (codes.length) {
         const options = [...players, ...codes];
-        const a = yield* this.ask({ type: 'target', player: pid, options, reason });
-        if (!options.includes(a)) this.badAnswer();
-        const v = options.includes(a) ? a : players[0];
+        const v = yield* this.askValid({ type: 'target', player: pid, options, reason }, a => options.includes(a) ? { ok: a } : { why: 'not-a-choice' });
         if (isBankCode(v)) {
           const { pid: o } = bankDecode(v);
           this.pong.bankCob = bankCob(this, v); this.pong.bankOwner = o;
@@ -304,29 +313,23 @@ export class Game {
     }
     const options = this.players.map(p => p.id).filter(id => !exclude.includes(id));
     if (options.length === 1) return options[0];
-    const a = yield* this.ask({ type: 'target', player: pid, options, reason });
-    if (!options.includes(a)) this.badAnswer();
-    return options.includes(a) ? a : options[0];
+    return yield* this.askValid({ type: 'target', player: pid, options, reason }, a => options.includes(a) ? { ok: a } : { why: 'not-a-choice' });
   }
   *chooseCards(pid, cards, prompt, count = 1, purpose = 'select', extra = {}) {
     if (!cards.length) return [];
     if (cards.length <= count) return cards.slice();
-    const a = yield* this.ask({ type: 'cards', player: pid, cards, prompt, count, purpose, ...extra });
-    const picked = (Array.isArray(a) ? a : []).map(u => cards.find(c => c.uid === u)).filter(Boolean);
-    const uniq = [...new Set(picked)].slice(0, count);
-    if (uniq.length < count) this.badAnswer();
-    for (const c of cards) if (uniq.length < count && !uniq.includes(c)) uniq.push(c);
-    return uniq;
+    return yield* this.askValid({ type: 'cards', player: pid, cards, prompt, count, purpose, ...extra }, a => {
+      const list = Array.isArray(a) ? a : [], picked = list.map(u => cards.find(c => c.uid === u));
+      if (picked.some(c => !c)) return { why: 'not-a-choice' };
+      if (new Set(picked).size !== picked.length) return { why: 'card-twice' };
+      return picked.length === count ? { ok: picked } : { why: 'wrong-count' };
+    });
   }
   *choose(pid, prompt, options, purpose = 'choose') {
-    const a = yield* this.ask({ type: 'choose', player: pid, prompt, options, purpose });
-    if (!options.some(o => o.value === a)) this.badAnswer();
-    return options.some(o => o.value === a) ? a : options[0].value;
+    return yield* this.askValid({ type: 'choose', player: pid, prompt, options, purpose }, a => options.some(o => o.value === a) ? { ok: a } : { why: 'not-a-choice' });
   }
   *placement(pid, card, cr) {
-    const a = yield* this.ask({ type: 'placement', player: pid, card, cr });
-    if (!['str', 'enh', 'boo'].includes(a)) this.badAnswer();
-    return ['str', 'enh', 'boo'].includes(a) ? a : 'boo';
+    return yield* this.askValid({ type: 'placement', player: pid, card, cr }, a => ['str', 'enh', 'boo'].includes(a) ? { ok: a } : { why: 'not-a-choice' });
   }
 
   // -- construction: build a Cob from a pool of cards
@@ -345,12 +348,10 @@ export class Game {
     if (bankCards.length) opts = { ...opts, bankCards, signet: this.players[pid].kit === 'signet' && !this.players[pid].kitSpent };
     const vpool = bankCards.length ? pool.concat(bankCards) : pool;
     const req = { type: 'construct', player: pid, ...opts, pool, fromHand };
-    let ans = yield* this.ask(req);
-    let cr = this.buildFromAnswer(ans, vpool, opts);
+    // when no legal Cob can be built from this pool (e.g. an exact-count Pull), nothing can be asked: the caller falls back
+    if (!opts.allowHit && !this.legalCobExists(pool, opts)) return null;
+    const cr = yield* this.askValid(req, a => { const v = this.validate(a, vpool, opts); return typeof v === 'string' && v !== 'hit' ? { why: v } : { ok: v }; });
     if (cr === 'hit') return null;
-    // an answer that builds no legal Cob: the plainest legal Cob instead (the first card as the Core, then with Boosts)
-    if (!cr) { this.badAnswer(); cr = this.buildFromAnswer({ core: pool[0].uid, str: [], enh: [], boo: [] }, pool, { ...opts, bankCards: undefined }); if (cr === 'hit' || !cr) cr = this.buildFromAnswer({ core: pool[0].uid, str: [], enh: [], boo: pool.slice(1, Math.max(1, this.opts.minCob || 1)).map(c => c.uid) }, pool, { ...opts, bankCards: undefined }); }   // last resort: Boosts are always allowed (e.g. a Blizzard Core)
-    if (!cr || cr === 'hit') return null;   // no legal Cob could be built from this pool (e.g. an exact-count Pull); the caller falls back
     const fromBank = [];
     for (const c of cardsOf(cr)) { const i = pool.indexOf(c); if (i >= 0) pool.splice(i, 1); else if (bankCards.includes(c)) { for (const b of [this.players[pid].bank, this.arenaBank || []]) { const j = b.findIndex(x => x.core === c); if (j >= 0) b.splice(j, 1); } fromBank.push(c); } }
     if (fromBank.includes(cr.core)) { this.players[pid].kitSpent = true; yield* this.note(`Signet glove: ${this.pname(pid)} Cobbles with Banked ${cr.core.def.name} as the Core — the glove flips face down.`, 'info'); }
@@ -383,25 +384,36 @@ export class Game {
     cr.role = opts.role || (opts.purpose === 'block' ? 'block' : 'pong');
     return cr;
   }
+  // is there any legal Cob from this pool (hand cards only)? The rules that depend on which card goes where are met by
+  // making every Modifier a Boost, so trying each Core with 0, 1, 2, … Boosts covers every count
+  legalCobExists(pool, opts) {
+    const o = { ...opts, bankCards: undefined };
+    for (const core of opts.fixedCore ? [opts.fixedCore] : pool) {
+      const rest = pool.filter(c => c !== core);
+      for (let k = 0; k <= rest.length; k++) if (typeof this.validate({ core: core.uid, str: [], enh: [], boo: rest.slice(0, k).map(c => c.uid) }, pool, o) === 'object') return true;
+    }
+    return false;
+  }
+  // a Cob answer → the Cob, 'hit', or why it isn't legal (see askValid for the codes)
   validate(ans, pool, opts) {
-    if (!ans || ans.takeHit) return opts.allowHit ? 'hit' : 'bad';
+    if (!ans || ans.takeHit) return opts.allowHit ? 'hit' : 'no-take-hit';
     const byUid = u => pool.find(c => c.uid === u);
     const core = opts.fixedCore || byUid(ans.core);
-    if (!core) return 'bad';
+    if (!core) return 'not-a-choice';
     const lists = ['str', 'enh', 'boo'].map(k => (ans[k] || []).map(byUid));
-    if (lists.some(l => l.some(c => !c))) return 'bad';
+    if (lists.some(l => l.some(c => !c))) return 'not-a-choice';
     const all = (opts.fixedCore ? [] : [core]).concat(...lists);
-    if (new Set(all).size !== all.length) return 'bad';
-    if (opts.exact && all.length !== opts.exact) return 'bad';
-    if (opts.mustAll && all.length !== pool.length) return 'bad';
+    if (new Set(all).size !== all.length) return 'card-twice';
+    if (opts.exact && all.length !== opts.exact) return 'exact-count';
+    if (opts.mustAll && all.length !== pool.length) return 'use-all';
     const bankSet = new Set(opts.bankCards || []), nBank = all.filter(c => bankSet.has(c)).length, nHand = all.length - nBank;
-    if (bankSet.has(core) && !opts.signet) return 'bad';
-    if (nBank && nHand < 2) return 'bad';
-    if (this.opts.minCob > 1 && !opts.pool && !opts.fixedCore && nHand < Math.min(this.opts.minCob, pool.length - pool.filter(c => bankSet.has(c)).length)) return 'bad';
-    if (this.opts.maxMods != null && !opts.mustAll && !opts.exact && nHand - (opts.fixedCore ? 0 : 1) > this.opts.maxMods) return 'bad';
+    if (bankSet.has(core) && !opts.signet) return 'banked-core';
+    if (nBank && nHand < 2) return 'needs-two-hand-cards';
+    if (this.opts.minCob > 1 && !opts.pool && !opts.fixedCore && nHand < Math.min(this.opts.minCob, pool.length - pool.filter(c => bankSet.has(c)).length)) return 'too-few-cards';
+    if (this.opts.maxMods != null && !opts.mustAll && !opts.exact && nHand - (opts.fixedCore ? 0 : 1) > this.opts.maxMods) return 'too-many-modifiers';
     const cr = newCreation(core);
     [cr.str, cr.enh, cr.boo] = lists;
-    if (visibleCards(cr).some(c => (EFFECTS[c.def.id] || []).some(e => e.k === 'onlyBoosts')) && (cr.str.length || cr.enh.length)) return 'blizzard';
+    if (visibleCards(cr).some(c => (EFFECTS[c.def.id] || []).some(e => e.k === 'onlyBoosts')) && (cr.str.length || cr.enh.length)) return 'only-boosts';
     return cr;
   }
   buildFromAnswer(ans, pool, opts) {

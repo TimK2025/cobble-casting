@@ -1012,7 +1012,7 @@ function cobInfo(req) {
   if (req.exact && used !== req.exact) msg = `Use exactly ${req.exact} card${req.exact > 1 ? 's' : ''}.`;
   if (req.mustAll && used !== poolFor(req).length) msg = `Use all ${poolFor(req).length} cards.`;
   const v = g.validate(AI.toAnswer(cr), poolFor(req).concat(req.fixedCore ? [req.fixedCore] : []), { ...req, fixedCore: null, exact: null, mustAll: null });
-  if (v === 'blizzard') msg = 'Blizzard cannot have Modifiers except Boosts.';
+  if (v === 'only-boosts') msg = 'Blizzard cannot have Modifiers except Boosts.';
   let pred = '', power = null, outcome = null, els = null, res = null;
   try {
     if (cr.role === 'block' && g.pong && g.pong.cr) {

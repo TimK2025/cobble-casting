@@ -41,17 +41,15 @@ function play(setup, seed) {
     // list its choices, with ids that are unique
     const ids = (req.choices || []).map(c => c.id);
     if (!ids.length || new Set(ids).size !== ids.length) throw new Error(`${req.type} request without unique choice ids`);
+    if (req.rejected) throw new Error(`${req.type} answer refused (${req.rejected.why})`);   // the computer players must answer legally
     const a = AI.answer(g, req);
     res = it.next(BY_VALUE ? a : toChoice(req, a));
   }
   const ranOut = g.log.some(l => /run out/i.test(typeof l === 'string' ? l : (l.text || '')));
-  BAD.answers += g.stats.badAnswers || 0; if (g.stats.badAnswers) BAD.games++;
   return { rallies: g.stats.rallies, receives: g.stats.receives, winners: g.winners || [], ranOut, over: g.over };
 }
 
 const BY_VALUE = process.argv.includes('--by-value');
-// answers that weren't among the request's choices (the engine then picks for the player): reported, not part of the baseline
-const BAD = { answers: 0, games: 0 };
 const N = Number(process.argv.find(a => /^\d+$/.test(a)) || 40);
 const out = [];
 for (const setup of SETUPS) {
@@ -73,7 +71,6 @@ for (const setup of SETUPS) {
     deckRunOuts: r.runOuts, ...(r.firstError ? { firstError: r.firstError } : {}),
   });
 }
-if (BAD.answers) console.error(`Note: computer players gave ${BAD.answers} answers that weren't among the choices, in ${BAD.games} games (the engine picked for them)`);
 if (process.argv.includes('--check')) {
   const base = JSON.parse(readFileSync(join(root, 'sim/baseline.json'), 'utf8'));
   const diffs = out.filter((o, i) => JSON.stringify(o) !== JSON.stringify(base[i]));

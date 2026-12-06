@@ -24,6 +24,8 @@ export const AI = {
     return null;
   },
 
+  // Blizzard and the like: "Cannot have Modifiers except Boosts"
+  breaksOnlyBoosts(cr) { return (cr.str.length || cr.enh.length) && visibleCards(cr).some(x => (EFFECTS[x.def.id] || []).some(e => e.k === 'onlyBoosts')); },
   toAnswer(cr) {
     return { core: cr.core.uid, str: cr.str.map(c => c.uid), enh: cr.enh.map(c => c.uid), boo: cr.boo.map(c => c.uid) };
   },
@@ -103,7 +105,7 @@ export const AI = {
         let pick = null;
         for (const c of rest) for (const s of slots) {
           cr[s].push(c);
-          const okB = !(visibleCards(cr).some(x => (EFFECTS[x.def.id] || []).some(e => e.k === 'onlyBoosts')) && (cr.str.length || cr.enh.length));
+          const okB = !AI.breaksOnlyBoosts(cr);
           const v = okB ? scoreFn(cr) - AI.modCost(game, used.concat([c]), usedS.concat([s]), opts.role) - (opts.fixedCore ? 0 : AI.cost([core])) - keep(AI.rdm(game, opts.role) === 'aside' ? rest.length - 1 + Math.min(game.opts.redrawMods === 'hand1' ? 1 : (game.opts.redrawCap || 1), used.length + 1) : AI.rdm(game, opts.role) === true ? rest.length + used.length : AI.rdm(game, opts.role) === 'boo' ? rest.length - 1 + usedS.filter(x => x === 'boo').length + (s === 'boo' ? 1 : 0) : rest.length - 1) : -1e9;
           cr[s].pop();
           if (!pick || v > pick.v) pick = { c, s, v };
@@ -148,6 +150,7 @@ export const AI = {
       let best = null;
       for (const core of pool) for (const s of ['boo', 'enh', 'str']) {
         const cr = newCreation(core, role); cr[s] = pool.filter(c => c !== core);
+        if (AI.breaksOnlyBoosts(cr)) continue;
         const v = calc(game, cr, null, PH.PLAY).power;
         if (!best || v < best.v) best = { cr, v };
       }
@@ -159,6 +162,7 @@ export const AI = {
       for (const core of pool) {
         const rest = pool.filter(c => c !== core).sort((a, b) => b.def.base - a.def.base).slice(0, need - 1);
         const cr = newCreation(core, role); cr.str = rest;
+        if (AI.breaksOnlyBoosts(cr)) { cr.boo = cr.str; cr.str = []; }
         const v = AI.pongValue(game, cr);
         if (!best || v > best.v) best = { cr, v };
       }
@@ -170,7 +174,8 @@ export const AI = {
       const smartB = AI.clever(game, me) ? SMART.blockScorer(game, me, pong, pool.length) : null;
       const r = AI.build(game, pool, cr => { cr.role = 'block'; return smartB ? smartB(cr) : AI.blockValue(game, pong, cr, me); }, { role: 'block' });
       const hitValue = pv <= 0 ? 2 : AI.clever(game, me) ? SMART.hitValue(game, me) : -12;
-      if (!r || r.val < hitValue || r.val < -20) return { takeHit: true };
+      // Take the Hit only where it's allowed (a Block Replayed by Energy Drain or Staff of the Arcane must be Cobbled)
+      if (!r || (req.allowHit && (r.val < hitValue || r.val < -20))) return { takeHit: true };
       if (game.opts.minCob > 1 && cardsOf(r.cr).length < game.opts.minCob) AI.padCob(game, r.cr, pool, 'block', me);
       return AI.toAnswer(r.cr);
     }
@@ -194,6 +199,7 @@ export const AI = {
       const used = new Set(cardsOf(cr)); let best = null;
       for (const c of pool) if (!used.has(c)) for (const k of ['str', 'enh', 'boo']) {
         cr[k].push(c); cr.role = role;
+        if (AI.breaksOnlyBoosts(cr)) { cr[k].pop(); continue; }
         let v; try { v = role === 'block' && game.pong ? AI.blockValue(game, game.pong.cr, cr, me) : AI.pongValue(game, cr); } catch (e) { v = -1e9; }
         v -= AI.cost([c]);
         cr[k].pop();

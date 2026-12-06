@@ -64,7 +64,8 @@ page byte for byte. What the guide asks for, and where it stands:
 
 - **The engine contract.** The engine is a generator that yields requests and takes answers. Stage 1 is done
   (2026-12-06): every request lists its choices with ids (`engine/choices.js`), and front ends answer by id; the table
-  and the rules check already do. Still to do: events as data instead of log sentences, a `view(state, seat)` that
+  and the rules check already do. An answer that isn't a legal choice is refused: the engine asks again with the
+  reason (`rejected.why`), and never plays something the player didn't choose. Still to do: events as data instead of log sentences, a `view(state, seat)` that
   hides what a seat can't see, and `preview` for forecasts.
 - **Wrappers.** All gone (2026-12-05). The Bank's rules are in the `Game` methods, `calc` and `isActive`, its choices
   in `AI`, its display in `render`, `seatHTML`, `renderHand`, `constructInfo` and `openRules`. The Campaign, mid-game
@@ -74,8 +75,7 @@ page byte for byte. What the guide asks for, and where it stands:
   function from an earlier file.
 - **Leaks across the line.** Fixed (2026-12-05). The table passes its rules to the `Game` as options (`drawRule`,
   `monoT1`, `bank`), and the `Game` sets the card switches itself. When an answer builds no legal Cob, the engine
-  makes the plainest legal Cob itself instead of asking the computer players again (which gave the same unusable answer,
-  so play didn't change).
+  no longer asks the computer players for one; since 2026-12-06 it refuses the answer and asks again (see above).
 - **Modules.** Done (2026-12-05): see "Build" above. The voice server and the sims can import `engine/game.js` and
   `ai/basic.js` directly.
 - **The audio mode.** The Audio Table becomes a voice mode of this same front end, and the voice server builds from

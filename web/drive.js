@@ -69,6 +69,9 @@ export async function advance(answer) {
       continue;
     }
     const p = UI.game.players[req.player];
+    // the engine refused the last answer: a computer player's mistake is a bug; a person hears why and chooses again
+    if (req.rejected && p.ai) { crash(new Error(`${p.name}'s ${req.type} answer was refused (${req.rejected.why})`)); return; }
+    if (req.rejected) flash(rejectWords(req));
     if (p.ai) {
       UI.pending = req; render(); renderPlayback();
       if (UI.settings.speed > 0 || UI.paused) await beat(UI.settings.speed * 0.5);
@@ -89,6 +92,18 @@ export async function advance(answer) {
   }
   UI.busy = false; UI.pending = null;
   render(); renderPlayback();
+}
+// why the engine refused an answer (engine/game.js askValid), in the table's words
+export function rejectWords(req) {
+  const g = UI.game, why = req.rejected && req.rejected.why;
+  return {
+    'not-a-choice': 'That isn\'t one of the choices.', 'wrong-count': `Choose ${req.count} card${req.count > 1 ? 's' : ''}.`,
+    'no-take-hit': 'You can\'t Take the Hit here: Cobble a Cob.', 'card-twice': 'A card can only be used once.',
+    'exact-count': `Use exactly ${req.exact} cards.`, 'use-all': 'Use every card.', 'banked-core': 'A Banked card can\'t be the Core.',
+    'needs-two-hand-cards': 'Banked cards join only once the Cob has two cards from your hand.',
+    'too-few-cards': `A Cob needs at least ${g.opts.minCob} cards — add a Strengthen, Enhance or Boost.`,
+    'too-many-modifiers': 'That Cob has too many Modifiers.', 'only-boosts': 'Blizzard can only take Boosts.',
+  }[why] || 'That answer isn\'t allowed here.';
 }
 function crash(e) {
   console.error(e);
@@ -180,7 +195,7 @@ document.addEventListener('click', ev => {
       const pool = poolFor(req);
       const v = g.validate(ans, pool, req);
       if (minCobShort(g, ans, req)) { flash(`A Cob needs at least ${g.opts.minCob} cards — add a Strengthen, Enhance or Boost.`); return; }
-      if (typeof v === 'string') { flash(v === 'blizzard' ? 'Blizzard can only take Boosts.' : req.exact ? `Use exactly ${req.exact} cards.` : req.mustAll ? 'Use every card.' : 'That Cob isn\'t valid.'); return; }
+      if (typeof v === 'string') { flash(v === 'only-boosts' ? 'Blizzard can only take Boosts.' : req.exact ? `Use exactly ${req.exact} cards.` : req.mustAll ? 'Use every card.' : 'That Cob isn\'t valid.'); return; }
       answerCurrent(ans); break;
     }
     case 'suggest': {
