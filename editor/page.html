@@ -1,0 +1,30 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Card Editor (sets)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alegreya:ital,wght@0,500;0,700;1,500&family=Alegreya+Sans:wght@400;500;700&family=Uncial+Antiqua&family=Alegreya+SC:wght@700&family=Marck+Script&family=MedievalSharp&family=Arimo:wght@400;500;700&family=Charm:wght@400;700&display=swap">
+{{styles}}
+</head><body class="editor">
+<header>
+  <h1>Card Editor</h1><span id="source" class="dim"></span><span id="dbState" class="dim"></span>
+  <span class="grow"></span>
+  <button id="exSet">Export set</button><button id="exMine">Export My cards</button>
+</header>
+<main>
+  <aside class="libpane">
+    <select id="setFilter" aria-label="Set"></select>
+    <input id="search" type="search" placeholder="Search names, ids, Effect text…" aria-label="Search">
+    <div class="libbar"><span id="libCount" class="dim"></span></div>
+    <ul id="lib"></ul>
+    <div class="newbar"><select id="newSet" aria-label="Set for a new card"></select><button id="newBtn">New card</button></div>
+  </aside>
+  <section class="viewpane">
+    <div id="preview"></div>
+    <p id="status"></p>
+    <div class="acts"><button id="save" class="primary">Save to My cards</button><button id="discard">Discard edits</button><button id="copyBtn">Copy as new card</button><button id="exCard">Card line</button><button id="revert"></button></div>
+    <ul id="problems"></ul>
+  </section>
+  <section class="formpane"><div id="form"></div><div id="kinds"></div></section>
+</main>
+<dialog id="export"><h3 id="exTitle"></h3><textarea id="exText" rows="16" readonly></textarea>
+  <div class="acts"><button id="exCopy">Copy</button><a id="exDownload" class="btn">Download</a><button id="exClose">Close</button></div></dialog>
+{{script}}
+</body></html>

@@ -16,6 +16,7 @@ The short version is in `CLAUDE.md`.
 | `ai/` | Computer players: the simple greedy one and the "clever" one |
 | `web/` | The visual table: rendering, driving the engine, modals, the Bank's table pieces, setup, Campaign, mid-game saving, tutorial |
 | `web/page/`, `web/styles/` | The page shell and stylesheets |
+| `editor/` | The Card Editor: browses and edits the card sets with the table's own card face (`web/card-face.js`), checks rules Effects against the engine's vocabulary, keeps edits in My cards and exports them in the sets format |
 | `assets/img/` | Card art, icons and textures (inlined into the page by the build) |
 | `sim/` | Headless games and the rules check |
 | `build/` | The build script, the file order and the modules check |
@@ -29,6 +30,10 @@ node build/build.mjs
 writes `dist/index.html`, the single-file page that gets published as the playtest artifact. No packages to install.
 The source files are ES modules. The page has to be one file, so the build joins them into one script in the order
 in `build/order.json`, taking out the import lines and the word `export` (`build/unmodule.mjs`).
+
+`node build/build-editor.mjs` writes `dist/editor.html`, the Card Editor, the same way from `build/order-editor.json`
+(the cards, the engine, the card face and `editor/`). Its edits go back to the sets through the sets repository's
+`tools/import-my-cards.mjs`, then `node build/sync-sets.mjs` here.
 
 Imports point down: `web/` → `ai/`, `narrate/` → `engine/` → `cards/`. Outside `cards/`, card names come from `cards/index.js`,
 which loads the card sets in their fixed order (that order is the decks' order). In `cards/` and `engine/` there are no

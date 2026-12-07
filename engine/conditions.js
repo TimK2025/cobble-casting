@@ -19,6 +19,8 @@ const TESTS = {
   unstrengthened: (v, s) => !s.strengthened === v,
   strengthenedWith: (v, s) => els(v).some(e => s.strHas(e)),
 };
+// the condition keys the engine reads (the Card Editor checks card data against them)
+export const CONDITION_KEYS = Object.keys(TESTS);
 // does condition c hold for this Cob's view s, facing the opposing view o (null when nothing faces it)?
 export function holds(c, s, o) {
   if (!c) return true;
@@ -30,6 +32,7 @@ const PUCK_TESTS = {
   power: (v, p) => p.power >= v,
   unblockable: (v, p, g) => !!g.puckUnblockable() === v,
 };
+export const PUCK_CONDITION_KEYS = Object.keys(PUCK_TESTS);
 // a Block's Immediate condition on the incoming Puck: p is the Puck's calculation, g the game
 export function puckHolds(c, p, g) {
   if (!c) return true;
