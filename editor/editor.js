@@ -30,6 +30,9 @@ const EL_NAMES = [...ELEMENTS, ...Object.keys(TURNINGS)];
 const KNOWN_KINDS = new Set();
 for (const id in EFFECTS) for (const e of EFFECTS[id]) KNOWN_KINDS.add(e.k);
 for (const id in BANK_CARDS) for (const e of BANK_CARDS[id][1]) KNOWN_KINDS.add(e.k);
+// the drop-downs list them all (a datalist only offers what matches the text already typed, and some browsers show none)
+const KIND_OPTIONS = [...KNOWN_KINDS].sort((a, b) => a.localeCompare(b));
+const PER_OPTIONS = [...PER_FIXED, ...PER_EL.flatMap(p => ELEMENTS.map(e => `${p}:${e}`))];
 const ART_PATHS = [...new Set(Object.values(ART).map(a => a[0]))].sort();
 
 const clone = x => JSON.parse(JSON.stringify(x));
@@ -258,11 +261,12 @@ function effectRow(e, i) {
   return `<div class="ef" data-ef="${i}">
     <div class="efhead"><b>${i + 1}</b>
       <select data-ew="${i}">${Object.entries(WHEN).map(([w, l]) => `<option value="${w}"${w === e.w ? ' selected' : ''}>${w} · ${esc(l)}</option>`).join('')}${WHEN[e.w] ? '' : `<option selected>${esc(e.w)}</option>`}</select>
-      <input data-ekind="${i}" value="${esc(e.k || '')}" list="dl-kinds" placeholder="kind">
+      <select data-ekindsel="${i}" aria-label="Kind">${KIND_OPTIONS.map(k => `<option${k === e.k ? ' selected' : ''}>${esc(k)}</option>`).join('')}<option value=""${KNOWN_KINDS.has(e.k) ? '' : ' selected'}>New kind…</option></select>
+      ${KNOWN_KINDS.has(e.k) ? '' : `<input data-ekind="${i}" value="${esc(e.k || '')}" placeholder="new kind">`}
       <button data-ef-up="${i}" title="Move up"${i ? '' : ' disabled'}>↑</button><button data-ef-del="${i}" title="Remove Effect">×</button></div>
     <div class="row">
       <label class="fld"><span>Adds</span><input data-eadd="${i}" value="${esc(Object.entries(e.add || {}).map(([k, n]) => `${k} ${n}`).join(', '))}" placeholder="fire 2, power 1"></label>
-      <label class="fld"><span>For each</span><input data-eper="${i}" value="${esc(per)}" list="dl-per" placeholder="(once)"></label>
+      <label class="fld"><span>For each</span><select data-eper="${i}"><option value="">(once)</option>${PER_OPTIONS.map(k => `<option${k === per ? ' selected' : ''}>${k}</option>`).join('')}${!per || PER_OPTIONS.includes(per) ? '' : `<option selected>${esc(per)}</option>`}</select></label>
     </div>
     <div class="conds"><span class="lab">If</span>${condRows('if', CONDITION_KEYS)}<button data-cadd="${i}:if">+ condition</button></div>
     ${e.w === 'IM' || e.ifPuck ? `<div class="conds"><span class="lab">If the Puck</span>${condRows('ifPuck', PUCK_CONDITION_KEYS)}<button data-cadd="${i}:ifPuck">+ Puck condition</button></div>` : ''}
@@ -305,6 +309,7 @@ function onInput(ev) {
   }
   else if (d.ew) { c.effects[+d.ew].w = t.value; if (ev.type === 'change') { renderForm(); } }
   else if (d.ekind) c.effects[+d.ekind].k = t.value.trim();
+  else if (d.ekindsel !== undefined) { c.effects[+d.ekindsel].k = t.value; if (ev.type === 'change') renderForm(); }
   else if (d.eadd) { const o = {}; for (const part of t.value.split(',')) { const m = part.trim().match(/^([a-z]+)\s*[: ]\s*(-?\d+)$/i); if (m) o[m[1].toLowerCase()] = Number(m[2]); else if (part.trim()) o[part.trim()] = NaN; } if (Object.keys(o).length) c.effects[+d.eadd].add = o; else delete c.effects[+d.eadd].add; }
   else if (d.eper) { if (t.value.trim()) c.effects[+d.eper].per = t.value.trim(); else delete c.effects[+d.eper].per; }
   else if (d.erest) {
@@ -411,8 +416,6 @@ function showExport(kind) {
 // ---- start -----------------------------------------------------------------------------------------------------
 function start() {
   q('#source').textContent = `Sets from ${SETS_SOURCE.repo} at ${SETS_SOURCE.commit.slice(0, 7)}`;
-  q('#kinds').innerHTML = `<datalist id="dl-kinds">${[...KNOWN_KINDS].sort().map(k => `<option value="${esc(k)}">`).join('')}</datalist>`
-    + `<datalist id="dl-per">${[...PER_FIXED, ...PER_EL.flatMap(p => ELEMENTS.map(e => `${p}:${e}`))].map(k => `<option value="${k}">`).join('')}</datalist>`;
   renderSetFilter(); renderAll(); showDb();
   q('#setFilter').addEventListener('change', e => { ed.filter = e.target.value; renderLibrary(); });
   q('#search').addEventListener('input', e => { ed.search = e.target.value; renderLibrary(); });
