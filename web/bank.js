@@ -4,7 +4,8 @@
 import { PH, calc, cardsOf, isBlind } from '../engine/power.js';
 import { ARENA_SEAT, BANK_KIT, bankCob, bankCode, bankDecode } from '../engine/bank.js';
 import { bankCobName } from '../narrate/lines.js';
-import { $, UI, buildSel, cn, esc, ic } from './table.js';
+import { UI, buildSel, cn } from './table.js';
+import { $, esc, ic } from './card-face.js';
 export function bankRowHTML(p) {
   const g = UI.game, req = UI.pending;
   if (!g || !g.opts.bank || !p.bank || !p.bank.length) return kitRowHTML(p);

@@ -2,7 +2,8 @@
 import { tutorialStage } from '../engine/personas.js';
 import { DEFS, PH, calc, newCreation } from '../engine/power.js';
 import { OUTCOME_LABEL, whyText } from '../narrate/lines.js';
-import { $, EL_GLOSS, EL_LABEL, UI, cardHTML, esc, ic, stackHTML } from './table.js';
+import { UI, stackHTML } from './table.js';
+import { $, EL_GLOSS, EL_LABEL, cardHTML, esc, ic } from './card-face.js';
 import { closeModal, openModal } from './modals.js';
 import { openSetup, startGame } from './setup.js';
 import { CAMP, openCampaign } from './campaign.js';

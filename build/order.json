@@ -15,6 +15,7 @@
  "narrate/state.js",
  "ai/smart.js",
  "ai/basic.js",
+ "web/card-face.js",
  "web/table.js",
  "web/drive.js",
  "web/modals.js",

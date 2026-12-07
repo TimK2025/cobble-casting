@@ -4,9 +4,8 @@
 // what it would do); tap a card in the Cob to move it or take it back. No tooltips or card pop-ups while the sheet is open.
 import { OUTCOME_LABEL, couldChangeText } from '../narrate/lines.js';
 import { SLOT_NAME } from '../engine/game.js';
-import {
-  FX_LABEL, UI, buildSel, constructInfo, esc, fxKind, fxText, helpOn, ic, placeCard, poolFor
-} from './table.js';
+import { UI, buildSel, constructInfo, helpOn, placeCard, poolFor } from './table.js';
+import { FX_LABEL, esc, fxKind, fxText, ic } from './card-face.js';
 import { CLOCK } from './modals.js';
 import { tutIconAll } from './icons-and-words.js';
 function bsOn() {

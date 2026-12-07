@@ -3,10 +3,8 @@ import { INTERPRETATIONS } from '../cards/index.js';
 import { PERSONAS, PERSONA_IDS } from '../engine/personas.js';
 import { DEFS, PH } from '../engine/power.js';
 import { AI } from '../ai/basic.js';
-import {
-  $, DRAG, FX_LABEL, RINKS, UI, beat, buildSel, cardBack, cardHTML, colorEl, drawPath, esc, fxKind, fxText, helpOn,
-  hidePop, humans, ic, placeBall, stackEl, viewerId
-} from './table.js';
+import { DRAG, RINKS, UI, beat, buildSel, drawPath, helpOn, hidePop, humans, placeBall, stackEl, viewerId } from './table.js';
+import { $, FX_LABEL, cardBack, cardHTML, colorEl, esc, fxKind, fxText, ic } from './card-face.js';
 import { answerCurrent, drawRuleOf, flash, handRowsFit, minCobShort } from './drive.js';
 import { addBankRules } from './bank.js';
 import { bandWords } from './setup.js';

@@ -2,7 +2,8 @@
 // The page opens on a home screen with the three modes (and Resume game when one is saved). The Tutorial is a
 // practice game with Coach Hollis, who stops the table the first time each new moment comes up and explains it.
 import { ICONS } from '../cards/index.js';
-import { $, TOK_LABEL, UI, renderPlayback, renderPrompt } from './table.js';
+import { UI, renderPlayback, renderPrompt } from './table.js';
+import { $, TOK_LABEL } from './card-face.js';
 import { openModal } from './modals.js';
 import { CAMP, campLoad, campRefresh } from './campaign.js';
 import { resumeEntryHTML } from './resume.js';

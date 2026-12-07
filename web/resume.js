@@ -1,7 +1,8 @@
 // ── Mid-game saving (2026-11-19) ─────────────────────────────────────────────────────────────────
 // The engine is deterministic: a game is its setup, its seed and the decisions made at the table. So the save is
 // {setup, seed, your decisions}; resuming starts the same game and replays those decisions instantly.
-import { UI, esc, render } from './table.js';
+import { UI, render } from './table.js';
+import { esc } from './card-face.js';
 import { answerCurrent, flash } from './drive.js';
 import { closeModal } from './modals.js';
 import { startGame } from './setup.js';

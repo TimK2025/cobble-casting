@@ -5,7 +5,8 @@
 import { CARD_DATA } from '../cards/index.js';
 import { PERSONAS, PERSONA_IDS } from '../engine/personas.js';
 import { DEFS, PH, calc } from '../engine/power.js';
-import { $, EL_LABEL, UI, cardHTML, esc, render } from './table.js';
+import { UI, render } from './table.js';
+import { $, EL_LABEL, cardHTML, esc } from './card-face.js';
 import { closeModal, openModal } from './modals.js';
 import { startGame } from './setup.js';
 import { campRegisterPersona } from './my-persona.js';

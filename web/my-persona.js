@@ -3,7 +3,8 @@
 // Ranking is the draft formula (kit-mark-formula.md): points ≈ value × how often it applies × condition chance, shown ×2.
 import { registerPersona } from '../engine/personas.js';
 import { DEFS } from '../engine/power.js';
-import { $, EL_GLOSS, EL_LABEL, PERSONA_FX, cardHTML, esc, ic } from './table.js';
+import { PERSONA_FX } from './table.js';
+import { $, EL_GLOSS, EL_LABEL, cardHTML, esc, ic } from './card-face.js';
 import { openModal } from './modals.js';
 import { CAMP, campLoad, campStore, openCampaign } from './campaign.js';
 import { hollisFace } from './resume.js';

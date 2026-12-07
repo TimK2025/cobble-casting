@@ -2,10 +2,8 @@
 import { AI } from '../ai/basic.js';
 import { toChoice } from '../engine/choices.js';
 import { lineText, refusalText } from '../narrate/lines.js';
-import {
-  $, BEAT, DRAG, RINKS, TABLE, UI, beat, buildSel, esc, humans, placeCard, poolFor, render, renderBuild,
-  renderPlayback, renderPrompt
-} from './table.js';
+import { BEAT, DRAG, RINKS, TABLE, UI, beat, buildSel, humans, placeCard, poolFor, render, renderBuild, renderPlayback, renderPrompt } from './table.js';
+import { $, esc } from './card-face.js';
 import {
   checkpoint, closeModal, cpDone, cpOn, firstDrawFx, firstWinFx, handReview, openDeck, openModal, openRules,
   personaIntro

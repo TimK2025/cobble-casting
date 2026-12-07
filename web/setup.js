@@ -2,7 +2,8 @@
 import { CARD_DATA } from '../cards/index.js';
 import { PERSONAS, PERSONA_IDS } from '../engine/personas.js';
 import { Game } from '../engine/game.js';
-import { $, HELP_KEYS, RINKS, UI, esc, measureCards, render } from './table.js';
+import { HELP_KEYS, RINKS, UI, measureCards, render } from './table.js';
+import { $, esc } from './card-face.js';
 import { advance, drawRuleOf, flash } from './drive.js';
 import { clockStop, cpDone, fdClose, openModal } from './modals.js';
 import { CAMP, campLoad, campRefresh } from './campaign.js';

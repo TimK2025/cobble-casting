@@ -2,7 +2,8 @@
 // One glossary, used twice: as a screen in the tutorial intro (and in the Rules), and to put each word's icon
 // in front of it wherever the tutorial uses it — intro screens, Coach Hollis's tips, the play-by-play and the prompts.
 // [icon, term, meaning, pattern for the word in running text (null: glossary only)]
-import { $, EL_GLOSS, EL_LABEL, UI, esc, ic } from './table.js';
+import { UI } from './table.js';
+import { $, EL_GLOSS, EL_LABEL, esc, ic } from './card-face.js';
 import { TUT } from './modes-home.js';
 import { TUT_BETWEEN, TUT_INTRO, TUT_SETS } from './tutorial.js';
 const TUT_GLOSSARY = [
