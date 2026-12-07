@@ -33,6 +33,7 @@ for (const id in BANK_CARDS) for (const e of BANK_CARDS[id][1]) KNOWN_KINDS.add(
 // the drop-downs list them all (a datalist only offers what matches the text already typed, and some browsers show none)
 const KIND_OPTIONS = [...KNOWN_KINDS].sort((a, b) => a.localeCompare(b));
 const PER_OPTIONS = [...PER_FIXED, ...PER_EL.flatMap(p => ELEMENTS.map(e => `${p}:${e}`))];
+const OTHER = '__other__';
 const ART_PATHS = [...new Set(Object.values(ART).map(a => a[0]))].sort();
 
 const clone = x => JSON.parse(JSON.stringify(x));
@@ -46,9 +47,14 @@ const docId = id => encodeURIComponent(id).replace(/[!'()*]/g, c => '%' + c.char
 const SET_LIST = SETS.filter(s => s.kind === 'cards');
 const ORIGINAL = new Map();          // id → { set, card } as the sets hold it
 for (const s of SET_LIST) for (const c of s.cards) ORIGINAL.set(c.id, { set: s.code, card: c });
+// the values each field takes in the sets, for its drop-down
+const CHOICES = {};
+for (const k of ['type', 'rarity', 'level', 'release', 'rink']) CHOICES[k] = [...new Set([...ORIGINAL.values()].map(r => r.card[k]).filter(x => typeof x === 'string' && x))].sort();
+const RARITY_ORDER = ['Common', 'Uncommon', 'Rare', 'Legendary', 'Foundation', 'Training'];
+CHOICES.rarity.sort((a, b) => (RARITY_ORDER.indexOf(a) + 1 || 99) - (RARITY_ORDER.indexOf(b) + 1 || 99));
 const MINE = new Map();              // id → { set, card, savedAt } from My cards
 const DRAFTS = new Map();            // id → { set, card, isNew }: unsaved edits of cards left open in this visit
-const ed = { id: null, set: null, card: null, isNew: false, filter: 'all', search: '', fxFocus: null, db: null, dbState: 'connecting', note: '' };
+const ed = { id: null, set: null, card: null, isNew: false, filter: 'all', search: '', fxFocus: null, typing: new Set(), db: null, dbState: 'connecting', note: '' };
 
 const current = id => MINE.get(id) || ORIGINAL.get(id);
 const shownCard = id => DRAFTS.get(id) || current(id);
@@ -157,6 +163,7 @@ function openCard(id) {
   if (id === ed.id && ed.card) return;
   const r = shownCard(id); if (!r) return;
   if (id !== ed.id) stashDraft();
+  ed.typing.clear();
   ed.id = id; ed.set = r.set; ed.card = clone(r.card); ed.isNew = !!r.isNew; ed.note = DRAFTS.has(id) ? 'Unsaved edits from earlier in this visit' : '';
   DRAFTS.delete(id);
   renderAll();
@@ -169,7 +176,7 @@ function newCard(fromCurrent) {
   const taken = x => current(x) || DRAFTS.has(x);
   if (code) { let n = s.cards.length + 1; const pad = String(s.cards.length).length < 2 ? 2 : String(s.cards.length).length; do id = `${code}-${String(n++).padStart(pad, '0')}`; while (taken(id)); }
   else { let n = 1; do id = `New card ${n++}`; while (taken(id)); }
-  stashDraft();
+  stashDraft(); ed.typing.clear();
   const base = fromCurrent && ed.card ? clone(ed.card) : { name: 'New card', type: (s.cards[0] || {}).type || 'Creature', rarity: 'Common', comp: ['power'], fx: [], effects: [] };
   base.id = id; if (!code && !fromCurrent) base.name = id;
   if (code && !base.release) base.release = code;
@@ -208,17 +215,20 @@ const fmtTime = t => { try { return new Date(t).toLocaleString([], { month: 'sho
 function renderForm() {
   const c = ed.card, f = q('#form');
   if (!c) { f.innerHTML = ''; return; }
-  const field = (k, label, opts = {}) => `<label class="fld${opts.wide ? ' wide' : ''}"><span>${label}</span><input data-f="${k}" value="${esc(c[k] ?? '')}"${opts.ro ? ' readonly' : ''}${opts.list ? ` list="${opts.list}"` : ''}></label>`;
-  const known = {}; for (const k of ['type', 'rarity', 'level', 'release']) known[k] = [...new Set([...ORIGINAL.values()].map(r => r.card[k]).filter(Boolean))];
+  const field = (k, label, opts = {}) => `<label class="fld${opts.wide ? ' wide' : ''}"><span>${label}</span><input data-f="${k}" value="${esc(c[k] ?? '')}"${opts.ro ? ' readonly' : ''}></label>`;
+  // a drop-down of every value the sets use, with Other… for a new one (typed in the box it opens)
+  const choice = (k, label) => {
+    const v = c[k] ?? '', vals = CHOICES[k], typing = ed.typing.has(k) || (v !== '' && !vals.includes(v));
+    return `<label class="fld"><span>${label}</span><select data-fsel="${k}"><option value="">—</option>${vals.map(x => `<option${!typing && x === v ? ' selected' : ''}>${esc(x)}</option>`).join('')}<option value="${OTHER}"${typing ? ' selected' : ''}>Other…</option></select>`
+      + `${typing ? `<input data-f="${k}" value="${esc(v)}" placeholder="new ${label.toLowerCase()}">` : ''}</label>`;
+  };
   const other = {}; for (const k in c) if (!EDITOR_KNOWN_FIELDS.includes(k)) other[k] = c[k];
   const art = c.art || ['', 0, 0];
   f.innerHTML = `
   <section><h3>Card</h3><div class="row">
     ${field('name', 'Name', { wide: true })}${field('id', 'Id', { ro: !ed.isNew })}
-    ${field('type', 'Type', { list: 'dl-type' })}${field('rarity', 'Rarity', { list: 'dl-rarity' })}${field('level', 'Level', { list: 'dl-level' })}${field('release', 'Release', { list: 'dl-release' })}
-    ${field('rink', 'Rink')}
+    ${choice('type', 'Type')}${choice('rarity', 'Rarity')}${choice('level', 'Level')}${choice('release', 'Release')}${choice('rink', 'Rink')}
   </div>
-  ${['type', 'rarity', 'level', 'release'].map(k => `<datalist id="dl-${k}">${known[k].map(v => `<option value="${esc(v)}">`).join('')}</datalist>`).join('')}
   <div class="flags">${FLAGS.map(([k, l]) => `<label><input type="checkbox" data-flag="${k}"${c[k] ? ' checked' : ''}> ${l}</label>`).join('')}</div></section>
 
   <section><h3>Structure</h3>
@@ -309,6 +319,11 @@ function onInput(ev) {
   }
   else if (d.ew) { c.effects[+d.ew].w = t.value; if (ev.type === 'change') { renderForm(); } }
   else if (d.ekind) c.effects[+d.ekind].k = t.value.trim();
+  else if (d.fsel) {
+    if (t.value === OTHER) ed.typing.add(d.fsel);
+    else { ed.typing.delete(d.fsel); if (t.value) c[d.fsel] = t.value; else delete c[d.fsel]; }
+    if (ev.type === 'change') renderForm();
+  }
   else if (d.ekindsel !== undefined) { c.effects[+d.ekindsel].k = t.value; if (ev.type === 'change') renderForm(); }
   else if (d.eadd) { const o = {}; for (const part of t.value.split(',')) { const m = part.trim().match(/^([a-z]+)\s*[: ]\s*(-?\d+)$/i); if (m) o[m[1].toLowerCase()] = Number(m[2]); else if (part.trim()) o[part.trim()] = NaN; } if (Object.keys(o).length) c.effects[+d.eadd].add = o; else delete c.effects[+d.eadd].add; }
   else if (d.eper) { if (t.value.trim()) c.effects[+d.eper].per = t.value.trim(); else delete c.effects[+d.eper].per; }
