@@ -28,7 +28,6 @@ function immediateOutcome(game, e, p, b) {
   if (e.do) return verbOutcome(e);
   if (e.k === 'echo' || e.k === 'wisp') return 'redirect';
   if (e.k === 'charm' && p.view.has('mind')) return 'pongDestroyed';
-  if (e.k === 'gust' && b.power >= 3) return 'deflect';
   return null;
 }
 

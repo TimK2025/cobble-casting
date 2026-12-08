@@ -1101,10 +1101,6 @@ export class Game {
         yield* this.note({ k: 'removes', card: c.def.id, cards: gone.map(x => x.def.id) });
         return;
       }
-      case 'gust': {
-        if (opp().b.power >= 3) return { outcome: 'deflect', why: { card: 'Gust' } };
-        return;
-      }
       case 'echo': return { outcome: 'redirect', why: { card: 'Perfect Echo' }, target: P.from === R ? null : P.from };
       case 'wisp': {
         removeFromCreation(this.block, c);

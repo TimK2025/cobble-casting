@@ -7,8 +7,8 @@
   "receivesPerRally": 3.39,
   "ralliesPerGame": 4.22,
   "winRateBySeat": [
-   0.5,
-   0.5
+   0.47,
+   0.53
   ],
   "deckRunOuts": 0
  },
@@ -17,12 +17,12 @@
   "games": 40,
   "errors": 0,
   "unfinished": 0,
-  "receivesPerRally": 3.97,
-  "ralliesPerGame": 4.35,
+  "receivesPerRally": 3.98,
+  "ralliesPerGame": 4.42,
   "winRateBySeat": [
-   0.25,
+   0.28,
    0.41,
-   0.35
+   0.31
   ],
   "deckRunOuts": 0
  },
@@ -31,12 +31,12 @@
   "games": 40,
   "errors": 0,
   "unfinished": 0,
-  "receivesPerRally": 3.46,
+  "receivesPerRally": 3.66,
   "ralliesPerGame": 5.25,
   "winRateBySeat": [
-   0.22,
-   0.28,
-   0.25,
+   0.23,
+   0.3,
+   0.21,
    0.26
   ],
   "deckRunOuts": 0
@@ -46,12 +46,12 @@
   "games": 40,
   "errors": 0,
   "unfinished": 0,
-  "receivesPerRally": 4.53,
-  "ralliesPerGame": 4.33,
+  "receivesPerRally": 4.41,
+  "ralliesPerGame": 4.3,
   "winRateBySeat": [
-   0.21,
-   0.3,
-   0.49
+   0.25,
+   0.33,
+   0.42
   ],
   "deckRunOuts": 0
  },
@@ -60,14 +60,14 @@
   "games": 40,
   "errors": 0,
   "unfinished": 0,
-  "receivesPerRally": 6.17,
-  "ralliesPerGame": 6.22,
+  "receivesPerRally": 5.96,
+  "ralliesPerGame": 6.17,
   "winRateBySeat": [
-   0.25,
-   0.19,
+   0.29,
+   0.15,
    0.2,
-   0.21,
-   0.15
+   0.2,
+   0.16
   ],
   "deckRunOuts": 1
  }
