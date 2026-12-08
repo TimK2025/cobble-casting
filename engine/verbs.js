@@ -134,7 +134,7 @@ export function* runVerb(x, e) {
         if (s === 'boo') t.faceDown = true;
         if (x.phase !== 'play') t.playDone = true;   // a card Placed after the Play step never has its Play
         x.cr[s].push(t); g.releasePulled([t]); x.it = t;
-        if (x.phase === 'play') yield* g.note({ k: 'addedAs', card: x.card.def.id, added: t.def.id, slot: s });
+        if (x.phase === 'play') yield* g.note({ k: 'addedAs', card: x.card.def.id, added: s === 'boo' ? null : t.def.id, slot: s });   // a Boost is face down: no name
       }
       if (x.phase === 'incoming' && got.length) yield* g.note({ k: 'puckAdded', card: x.card.def.id, place: slot === 'boo' ? 'boo' : 'str', from: e.from === 'deck' ? 'deck' : 'discard', n: got.length });
       break;

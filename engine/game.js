@@ -543,7 +543,6 @@ export class Game {
         const [old] = yield* this.chooseCards(pid, cardsOf(cr), `Mending: which card should ${t.def.name} (a discard) Replace?`, 1, 'weakInCreation');
         this.releasePulled([t]);
         replaceCard(cr, old, t); this.toDiscard([old]);
-        if (old === c) cr.resolved.add(t.uid);
         yield* this.note({ k: 'mending', card: old.def.id, by: t.def.id });
         return;
       }

@@ -90,7 +90,7 @@ export function eventText(g, e) {
     case 'spendShort': return `${N(e.card)}: not enough Banked cards to Spend.`;
     case 'spend': return `${N(e.card)}: ${P(e.seat)} Spends ${e.n} Banked cards as Boosts.`;
     case 'replacedBy': return `${N(e.card)} is Replaced by ${N(e.by)}.`;
-    case 'addedAs': return `${N(e.card)}: ${N(e.added)} added as ${SLOT_NAME[e.slot]}.`;
+    case 'addedAs': return `${N(e.card)}: ${e.added ? N(e.added) : 'a face-down card'} added as ${SLOT_NAME[e.slot]}.`;
     case 'reveals': return `${N(e.card)} reveals ${e.cards.map(N).join(', ') || 'nothing'}.`;
     case 'cobDestroyed': return `${N(e.card)}: ${P(e.seat)}'s Cob is Destroyed.`;
     case 'cobRemoves': return `${N(e.card)}: Removes ${names(e.cards)}.`;
