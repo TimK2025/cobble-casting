@@ -220,7 +220,7 @@ export const AI = {
     const cs = req.cards.slice();
     const byBase = (a, b) => b.def.base - a.def.base;
     if (req.purpose === 'collect' || req.purpose === 'strong') cs.sort(byBase);
-    else if (req.purpose === 'weak' || req.purpose === 'weakInCreation' || req.purpose === 'lich') cs.sort((a, b) => a.def.base - b.def.base);
+    else if (req.purpose === 'weak' || req.purpose === 'weakInCreation') cs.sort((a, b) => a.def.base - b.def.base);
     if (req.purpose === 'weakInCreation' && game) {
       // never pick the Core unless it's the weakest option
       cs.sort((a, b) => a.def.base - b.def.base);
@@ -235,11 +235,11 @@ export const AI = {
     if (req.purpose === 'bankDeposit:end') return true;   // after the Collect: hands refill, so a deposit costs nothing
     if (req.purpose === 'bankDeposit:start') return game.players[req.player].hand.some(hasBankFx);   // at the start it costs a hand card
     if (req.purpose === 'playOrder') {
-      // build the Cob up first; anything that draws per card or replays goes last
-      const late = ['drawReplace', 'pullReplace', 'summoning', 'wish', 'raiseDead', 'summonFamiliar', 'potion', 'kraken', 'healing'];
-      // an Effect in verbs that Replays ranks with Draw-then-Replay when it starts with a draw, else Pull-then-Replay
-      const replays = e => e.do === 'replay' || (e.then || []).some(replays);
-      const lateOf = e => late.indexOf(e.do ? (replays(e) ? (e.do === 'draw' ? 'drawReplace' : 'pullReplace') : null) : e.k);
+      // build the Cob up first; anything that rebuilds or swaps out the Cob, or makes players discard, goes last:
+      // a Replay, Replacing the Core, Removing this card, a Discard
+      const late = ['summoning', 'wish', 'raiseDead', 'summonFamiliar', 'potion', 'kraken', 'healing', 'animate'];
+      const lateStep = e => e.do === 'replay' || e.do === 'discard' || (e.do === 'replace' && e.what === 'the Core') || (e.do === 'remove' && e.what === 'this card') || (e.then || []).some(lateStep);
+      const lateOf = e => e.do ? (lateStep(e) ? 1 : 0) : late.includes(e.k) ? 1 : 0;
       const rank = o => Math.max(...(EFFECTS[o.card.def.id] || []).filter(e => e.w === 'PL' || e.w === 'OP').map(lateOf));
       return req.options.slice().sort((x, y) => rank(x) - rank(y))[0].value;
     }

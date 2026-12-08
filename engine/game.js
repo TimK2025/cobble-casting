@@ -676,7 +676,7 @@ export class Game {
       case 'lich': {
         const mods = cr.str.concat(cr.enh, cr.boo).filter(x => x !== c);
         if (!mods.length) return;
-        const [d] = yield* this.chooseCards(pid, mods, 'Lich: discard which Modifier?', 1, 'lich');
+        const [d] = yield* this.chooseCards(pid, mods, 'Lich: discard which Modifier?', 1, 'weak');
         removeFromCreation(cr, d); this.toDiscard([d]);
         const got = this.pull(d.def.base, 'discard');
         for (const t of got) { const slot = yield* this.placement(pid, t, cr); cr[slot].push(t); this.releasePulled([t]); }

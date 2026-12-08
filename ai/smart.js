@@ -7,8 +7,13 @@ import { PH, calc, cardsOf, rawEffects, selfDestroyed } from '../engine/power.js
 import { predictOutcome } from '../engine/preview.js';
 import { AI } from './basic.js';
 export const SMART = {
-  rng(game) {                           // its own random stream, so it never disturbs the game's dealing
-    let a = (game.uid * 2654435761 + game.log.length * 97 + 12345) >>> 0;
+  // its own random stream, so it never disturbs the game's dealing. Seeded from what is on the table (pile and hand
+  // sizes), not from the play-by-play, so rewording or splitting an event never changes how the computer plays.
+  rng(game) {
+    let a = (game.uid * 2654435761 + 12345) >>> 0;
+    const mix = n => { a = Math.imul(a ^ (n + 0x9E3779B9), 2246822519) >>> 0; };
+    mix(game.deck.length); mix(game.discard.length);
+    for (const p of game.players) { mix(p.hand.length); mix(p.coll.length); mix((p.bank || []).length); }
     return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
   },
   unseen(game, me) {
