@@ -1,5 +1,5 @@
 // ----- the game ------------------------------------------------------------
-import { CARD_DATA, CLASSIC4, EFFECTS, STANDARD_RECIPE, STD_T1_RARITY } from '../cards/index.js';
+import { CARD_DATA, EFFECTS, STANDARD_RECIPE, STD_T1_RARITY } from '../cards/index.js';
 import { PERSONAS, PERSONA_IDS, tutorialStages } from './personas.js';
 import { holds, puckHolds } from './conditions.js';
 import {
@@ -14,7 +14,7 @@ import {
 import { fromChoice, withChoices } from './choices.js';
 import { view } from './view.js';
 import { preview } from './preview.js';
-import { replayedCob, runEffect, verbContext } from './verbs.js';
+import { immediateResult, replayedCob, runEffect, verbContext } from './verbs.js';
 
 // the outcomes the play-by-play announces (the others are reported by their own events)
 const ANNOUNCED_OUTCOMES = new Set(['pongDestroyed', 'redirect', 'deflect', 'blockDestroyed', 'both', 'unblockable']);
@@ -571,13 +571,6 @@ export class Game {
         yield* this.note({ k: 'replacedBy', card: c.def.id, by: pick.def.id });
         return;
       }
-      case 'drawReplace': {
-        let n;
-        if (e.drawTo) n = this.drawTo(pid, e.drawTo);
-        else n = this.draw(pid, e.perCard * cardsOf(cr).length);
-        yield* this.note({ k: 'drawReplace', card: c.def.id, seat: pid, n });
-        return { replaced: yield* this.replacement(cr, pid, {}, c.def.id) };
-      }
       case 'kraken': {
         for (const o of this.other(pid)) {
           const h = this.players[o].hand;
@@ -1077,6 +1070,13 @@ export class Game {
     const opp = () => calcPair(this, P.cr, this.block, PH.OPPOSED);
     if (e.ifPuck && !puckHolds(e.ifPuck, opp().p, this)) return;
     if (e.if) { const pr = opp(); if (!holds(e.if, pr.b.view, pr.p.view)) return; }   // the Block's own condition, e.g. If Boosted
+    // an Effect written in the verb vocabulary (engine/verbs.js)
+    if (e.do) {
+      const x = verbContext(this, this.block, c, R, 'immediate');
+      x.puckPower = () => opp().p.power;
+      yield* runEffect(x, e);
+      return immediateResult(x);
+    }
     switch (e.k) {
       case 'charm': {
         if (!opp().p.view.has('mind')) return;
@@ -1086,15 +1086,6 @@ export class Game {
         yield* this.note({ k: 'charm', card: core.def.id, seat: R }, 'big');
         return { outcome: 'pongDestroyed', why: { card: 'Charm' } };
       }
-      case 'energyDrain': {
-        // 2026-12-01 (hand rule): the draw is capped at this Block's size and repaid by Replaying the Block; the Puck is Destroyed
-        const n = this.draw(R, Math.min(Math.floor(opp().p.power / 3), cardsOf(this.block).length));
-        yield* this.note({ k: 'energyDrain', seat: R, n });
-        this.block = yield* this.replacement(this.block, R, { purpose: 'block' }, 'Energy Drain');
-        if (!this.block || this.block.destroyed) return { outcome: 'both', why: { card: 'Energy Drain' } };
-        return { outcome: 'pongDestroyed', why: { card: 'Energy Drain' } };
-      }
-      case 'destroyPong': return { outcome: 'pongDestroyed', why: { card: c.def.id } };
       case 'remove': {   // "Immediate: Remove all cards with visible X from the Puck" — visible = physically visible; taking the Core Destroys the Puck
         const els = e.els, cr = P.cr;
         const hit = c2 => !c2.faceDown && compOf(c2, null).some(x => els.includes(x));
@@ -1110,14 +1101,8 @@ export class Game {
         yield* this.note({ k: 'removes', card: c.def.id, cards: gone.map(x => x.def.id) });
         return;
       }
-      case 'polymorph': return { outcome: 'both', why: { card: 'Polymorph' } };
       case 'gust': {
         if (opp().b.power >= 3) return { outcome: 'deflect', why: { card: 'Gust' } };
-        return;
-      }
-      case 'redirect': return { outcome: 'redirect', why: { card: c.def.id } };
-      case 'commandRedirect': {
-        if (opp().p.view.has('mind')) return { outcome: 'redirect', why: { card: 'Command' } };
         return;
       }
       case 'echo': return { outcome: 'redirect', why: { card: 'Perfect Echo' }, target: P.from === R ? null : P.from };
@@ -1135,25 +1120,6 @@ export class Game {
         yield* this.note({ k: 'gemOfLife', cards: lifeCards.map(x => x.def.id) });
         if (coreTaken) { this.toDiscard(cardsOf(P.cr)); P.cr.str = []; P.cr.enh = []; P.cr.boo = []; return { outcome: 'pongDestroyed', why: { code: 'coreStolen' } }; }
         return;
-      }
-      case 'cerberus': {
-        const pv = opp().p.view;
-        if (!(pv.has('darkness') && pv.has('life'))) return { outcome: 'pongDestroyed', why: { card: 'Cerberus' } };
-        return;
-      }
-      case 'deflect': return { outcome: 'deflect', why: { card: c.def.id } };
-      case 'fogDeflect': return this.block.boo.length ? { outcome: 'deflect', why: { card: 'Fog' } } : undefined;
-      case 'wallDeflect': {
-        const bv = opp().b.view;
-        if (CLASSIC4.every(el => bv.has(el))) return { outcome: 'deflect', why: { card: 'Elemental Wall' } };
-        return;
-      }
-      case 'staff': {
-        const n = this.draw(R, cardsOf(this.block).length);   // 2026-12-01: per card in this Cob (hand rule)
-        yield* this.note({ k: 'staff', seat: R, n });
-        this.block = yield* this.replacement(this.block, R, { purpose: 'block' }, 'Staff of the Arcane');
-        if (!this.block || this.block.destroyed) return { outcome: 'blockDestroyed', why: { code: 'replacementSelf' } };
-        return 'restart';
       }
       case 'timeSkipIm': flags.skip5 = true; flags.skip6 = true; yield* this.note({ k: 'timeSkipWill', steps: [5, 6] }); return;
     }

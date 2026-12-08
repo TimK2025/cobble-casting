@@ -5,12 +5,12 @@
 import { cardsOf, replaceCard } from './power.js';
 import { numberOf } from './numbers.js';
 
-export const VERBS = ['draw', 'pull', 'place', 'replace', 'reveal', 'replay'];
+export const VERBS = ['draw', 'pull', 'place', 'replace', 'reveal', 'replay', 'destroy', 'redirect', 'deflect'];
 const SLOT = { strengthen: 'str', enhance: 'enh', boost: 'boo' };
 
 // the situation an Effect runs in: the game, the Cob and card it belongs to, the player acting, and what earlier
 // steps of its chain produced
-// phase: 'play' (On-Play) or 'incoming' (a Puck's Incoming Effects, step 1 of Receiving)
+// phase: 'play' (On-Play), 'incoming' (a Puck's Incoming Effects, step 1 of Receiving) or 'immediate' (a Block's, step 4)
 export function verbContext(g, cr, card, pid, phase = 'play') { return { g, cr, card, pid, phase, them: [], it: null, replacedSelf: false }; }
 
 function verbRefs(x) {
@@ -24,8 +24,9 @@ function verbRefs(x) {
       case 'heldCards': return g.players[x.pid].hand.length;
       case 'banked': return (g.players[x.pid].bank || []).length;
       case 'them': return x.them.length;
-      default: throw new Error(`the Number reference ${name} isn't readable here yet`);
+      case 'puckTotalPower': if (x.puckPower) return x.puckPower(); break;
     }
+    throw new Error(`the Number reference ${name} isn't readable here yet`);
   };
 }
 const count = (x, spec, dflt = 1) => spec == null ? dflt : numberOf(spec, verbRefs(x));
@@ -49,6 +50,15 @@ export function* runEffect(x, e) {
 }
 // the Cob an Effect's chain left in play after a Replay (the Play step carries on with it), or null
 export const replayedCob = x => x.replayed || null;
+// how a Block's Immediate Effect settles the Receive: an outcome for the Puck (a Replayed Block that ended Destroyed
+// takes itself down with it), 'restart' after a Replay (the new Block's Immediates run), or nothing
+export function immediateResult(x) {
+  const gone = x.replayed && (!x.g.block || x.g.block.destroyed);
+  if (x.outcome) return { outcome: x.outcome === 'pongDestroyed' && gone ? 'both' : x.outcome, why: { card: x.card.def.id } };
+  if (gone) return { outcome: 'blockDestroyed', why: { code: 'replacementSelf' } };
+  if (x.replayed) return 'restart';
+  return undefined;
+}
 
 export function* runVerb(x, e) {
   const { g } = x;
@@ -73,8 +83,22 @@ export function* runVerb(x, e) {
     case 'replay': {   // rebuild this Cob: from the hand, or from the cards a pull took (use: how many, or 'any')
       const opts = {};
       if (e.from === 'them') { opts.pool = x.them; if (e.use === 'any' || e.use == null) opts.min = 1; else opts.exact = Math.min(count(x, e.use), x.them.length); }
+      if (x.phase === 'immediate') opts.purpose = 'block';
       x.cr = yield* g.replacement(x.cr, x.pid, opts, x.card.def.id);
+      if (x.phase === 'immediate') g.block = x.cr;
       x.replayed = x.cr; x.them = [];
+      break;
+    }
+    // what happens to the Puck: at the Immediate step these settle the Receive (immediateResult)
+    case 'destroy': {
+      if (x.phase !== 'immediate') throw new Error('Destroy works at the Immediate step so far');
+      x.outcome = { 'the Puck': 'pongDestroyed', both: 'both' }[e.what];
+      if (!x.outcome) throw new Error(`Destroy can't name ${JSON.stringify(e.what)} yet`);
+      break;
+    }
+    case 'redirect': case 'deflect': {
+      if (x.phase !== 'immediate') throw new Error(`${e.do} works at the Immediate step so far`);
+      x.outcome = e.do;
       break;
     }
     case 'reveal': {

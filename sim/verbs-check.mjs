@@ -23,9 +23,24 @@ const REWRITE = {
   inModify: e => ({ do: 'place', from: PILE[e.from], n: e.n, to: SLOT[e.place] }),
   inReplaceCore: e => ({ do: 'replace', what: 'the Core', from: 'deck' }),
   pullReplaceCard: e => ({ do: 'pull', from: PILE[e.from], n: e.n, then: [{ do: 'replace', what: 'this card', from: 'them', pick: 'choose' }] }),
+  drawReplace: e => ({ do: 'draw', from: 'deck', n: { of: 'cardsInThisCob', mul: e.perCard }, then: [{ do: 'replay' }] }),
+  staff: e => ({ do: 'draw', from: 'deck', n: { of: 'cardsInThisCob' }, then: [{ do: 'replay' }] }),
+  energyDrain: e => ({ do: 'draw', from: 'deck', n: { of: 'puckTotalPower', div: 3, round: 'down', max: { of: 'cardsInThisCob' } }, then: [{ do: 'destroy', what: 'the Puck' }, { do: 'replay' }] }),
+  redirect: e => ({ do: 'redirect' }),
+  deflect: e => ({ do: 'deflect' }),
+  destroyPong: e => ({ do: 'destroy', what: 'the Puck' }),
+  polymorph: e => ({ do: 'destroy', what: 'both' }),
+  commandRedirect: e => ({ do: 'redirect', ifPuck: { has: ['mind'] } }),
+  cerberus: e => ({ do: 'destroy', what: 'the Puck', ifPuck: { missing: ['darkness', 'life'] } }),
+  fogDeflect: e => ({ do: 'deflect', if: { boosted: true } }),
+  wallDeflect: e => ({ do: 'deflect', if: { withAll: ['earth', 'air', 'fire', 'water'] } }),
   pullReplace: e => ({ do: 'pull', from: PILE[e.from], n: e.perCard ? { of: 'cardsInThisCob', mul: e.perCard } : e.n, then: [{ do: 'reveal' }, { do: 'replay', from: 'them', use: e.use }] }),
 };
-const keep = e => { const o = {}; for (const k of ['w', 'role', 'label', 'if']) if (e[k] !== undefined) o[k] = e[k]; return o; };
+const keep = e => { const o = {}; for (const k of ['w', 'role', 'label', 'if', 'ifPuck']) if (e[k] !== undefined) o[k] = e[k]; return o; };
+// lines the verbs word differently on purpose: a card's own draw line (Energy Drain, Staff, Winds of Fate) becomes the
+// plain draw line; compared as who drew how many
+const DRAW_LINES = new Set(['energyDrain', 'staff', 'drawReplace', 'effectDraw']);
+const lineOf = (g, l) => l.ev && DRAW_LINES.has(l.ev.k) ? `DRAW ${l.ev.seat} ${l.ev.n}` : lineText(g, l);
 const ORIGINAL = JSON.parse(JSON.stringify(EFFECTS));
 const rewritten = new Set();
 function useRewrites(on) {
@@ -39,7 +54,7 @@ function play(su, seed) {
   const it = g.run(); let r = it.next(); const reqs = [];
   try { while (!r.done) { const q = r.value; if (q.type === 'over') break; if (q.type !== 'tick') reqs.push(q.type + ':' + (q.purpose || '').replace(/^optional:.*/, 'optional')); r = q.type === 'tick' ? it.next() : it.next(AI.answer(g, q)); } }
   catch (e) { return { err: e.stack.split('\n').slice(0, 3).join(' ') }; }
-  return { lines: g.log.map(l => lineText(g, l)), reqs, end: JSON.stringify([g.winners, g.players.map(p => [p.hand.length, p.coll.length])]), used: g.log.some(l => l.ev && (l.ev.k === 'addedAs' || l.ev.k === 'replacedBy')) };
+  return { lines: g.log.map(l => lineOf(g, l)), reqs, end: JSON.stringify([g.winners, g.players.map(p => [p.hand.length, p.coll.length])]), used: g.log.some(l => l.ev && (l.ev.k === 'addedAs' || l.ev.k === 'replacedBy')) };
 }
 // where two games part: the first line of play, else the first request, else the end
 function firstDiff(a, b) {

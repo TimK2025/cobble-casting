@@ -97,7 +97,6 @@ export function eventText(g, e) {
     case 'addedAs': return `${N(e.card)}: ${N(e.added)} added as ${SLOT_NAME[e.slot]}.`;
     case 'reveals': return `${N(e.card)} reveals ${e.cards.map(N).join(', ') || 'nothing'}.`;
     case 'effectDraw': return `${N(e.card)}: ${P(e.seat)} draws ${e.n} card${s(e.n)}.`;
-    case 'drawReplace': return `${N(e.card)}: ${P(e.seat)} draws ${e.n} card${s(e.n)}, then plays a Replacement.`;
     case 'pulls': return `${N(e.card)}: pulls ${e.cards.length} ${e.from === 'discard' ? 'discards' : 'deck cards'} (${names(e.cards)}).`;
     case 'kraken': return `Kraken: ${P(e.seat)} discards ${N(e.card)}.`;
     case 'mending': return `Mending: ${N(e.card)} is Replaced by ${N(e.by)}.`;
@@ -145,12 +144,10 @@ export function eventText(g, e) {
     case 'snowball': return `Snowball: Boosts doubled (${e.from} → ${e.to}).`;
     case 'lift': return `${N(e.card)}: ${P(e.seat)} lifts ${N(e.lifted)} off the Puck into their Bank.`;
     case 'charm': return `Charm: the Puck's Core (${N(e.card)}) is Placed as a Strengthen of ${P(e.seat)}'s Block — the Puck is destroyed.`;
-    case 'energyDrain': return `Energy Drain: ${P(e.seat)} draws ${e.n}, destroys the Puck, then Replays this Block.`;
     case 'removesCore': return `${N(e.card)}: Removes ${names(e.cards)} from the Puck — the Core is gone, so the Puck is Destroyed.`;
     case 'removes': return `${N(e.card)}: Removes ${names(e.cards)} from the Puck.`;
     case 'wisp': return "Will-o'-the-Wisp joins the Puck as an Enhance.";
     case 'gemOfLife': return `Gem of Life Stealing: takes ${names(e.cards)} from the Puck as Boosts.`;
-    case 'staff': return `Staff of the Arcane: ${P(e.seat)} draws ${e.n}, then plays a Replacement Block.`;
     case 'phoenix': return `${e.src == null ? 'phoenix' : N(e.src)} rises — Boosted with ${e.card == null ? 'nothing' : N(e.card)} from the discards and Deflected instead!`;
     case 'insteadRedirect': return `${e.src == null ? 'shield' : N(e.src)}: Redirected instead.`;
     case 'insteadDeflect': return `${e.src == null ? 'fog' : N(e.src)}: Deflected instead.`;

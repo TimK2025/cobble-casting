@@ -6,25 +6,38 @@
 // front end (the table, the phone build screen, voice) asks this instead of working the numbers out itself.
 // Play Effects (draws, pulls, Replacements) happen after Cobbling, so a forecast leaves them out; it names them
 // instead (couldChange), so a front end can say the forecast may change.
-import { CLASSIC4, EFFECTS } from '../cards/index.js';
+import { EFFECTS } from '../cards/index.js';
+import { holds, puckHolds } from './conditions.js';
 import { PERSONAS } from './personas.js';
 import {
   PH, activeImmediates, calc, calcPair, collideResult, hasEffect, newCreation, powerVsPower, selfDestroyed, visibleCards
 } from './power.js';
+
+// what one Immediate Effect does to the incoming Puck when it settles the Rally, or null. An Effect's own conditions
+// (if: this Block, ifPuck: the Puck) must hold. A verb Effect settles it with the first destroy, redirect or deflect
+// in its chain; one without (Staff of the Arcane: draw, then Replay) can't be foreseen, and forecastOutcome names it.
+const passes = (game, e, p, b) => !(e.ifPuck && !puckHolds(e.ifPuck, p, game)) && !(e.if && !holds(e.if, b.view, p.view));
+function verbOutcome(e) {
+  if (e.do === 'destroy') return e.what === 'both' ? 'both' : 'pongDestroyed';
+  if (e.do === 'redirect' || e.do === 'deflect') return e.do;
+  for (const t of e.then || []) { const o = verbOutcome(t); if (o) return o; }
+  return null;
+}
+function immediateOutcome(game, e, p, b) {
+  if (!passes(game, e, p, b)) return null;
+  if (e.do) return verbOutcome(e);
+  if (e.k === 'echo' || e.k === 'wisp') return 'redirect';
+  if (e.k === 'charm' && p.view.has('mind')) return 'pongDestroyed';
+  if (e.k === 'gust' && b.power >= 3) return 'deflect';
+  return null;
+}
 
 export function predictOutcome(game, pong, block) {
   const imms = activeImmediates(block);
   let o = null;
   for (const [, e] of imms) {
     const { p, b } = calcPair(game, pong, block, PH.OPPOSED);
-    if (e.k === 'redirect' || e.k === 'echo' || e.k === 'wisp') o = 'redirect';
-    else if (e.k === 'commandRedirect' && p.view.has('mind')) o = 'redirect';
-    else if (e.k === 'destroyPong' || e.k === 'energyDrain') o = 'pongDestroyed';
-    else if (e.k === 'charm' && p.view.has('mind')) o = 'pongDestroyed';
-    else if (e.k === 'polymorph') o = 'both';
-    else if (e.k === 'gust' && b.power >= 3) o = 'deflect';
-    else if (e.k === 'deflect' || (e.k === 'fogDeflect' && block.boo.length) || (e.k === 'wallDeflect' && CLASSIC4.every(el => b.view.has(el)))) o = 'deflect';
-    else if (e.k === 'cerberus' && !(p.view.has('darkness') && p.view.has('life'))) o = 'pongDestroyed';
+    o = immediateOutcome(game, e, p, b);
     if (o) break;
   }
   if (!o) {
@@ -50,21 +63,17 @@ export function predictOutcome(game, pong, block) {
 function forecastOutcome(game, req, pong, block, notes) {
   const flags = game.flags || {};
   let o = null, skip5 = !!flags.skip5, skip6 = !!flags.skip6, collide = false;
-  if (req.replacing === 'Energy Drain') o = selfDestroyed(game, block) ? 'both' : 'pongDestroyed';
+  // a Replacement Block played by an Immediate Effect that already settled the Puck (Energy Drain: destroy the Puck,
+  // then Replay): the Puck goes whatever the new Block is
+  const settled = req.replacing && (EFFECTS[req.replacing] || []).filter(e => e.w === 'IM').map(e => e.do ? verbOutcome(e) : null).find(Boolean);
+  if (settled) o = settled === 'pongDestroyed' && selfDestroyed(game, block) ? 'both' : settled;
   if (!o && !flags.skipEven) {
     for (const [c, e] of activeImmediates(block)) {
       const { p, b } = calcPair(game, pong, block, PH.OPPOSED);
       if (e.k === 'timeSkipIm') { skip5 = skip6 = true; continue; }
-      if (e.k === 'redirect' || e.k === 'echo' || e.k === 'wisp') o = 'redirect';
-      else if (e.k === 'commandRedirect' && p.view.has('mind')) o = 'redirect';
-      else if (e.k === 'destroyPong' || e.k === 'energyDrain') o = 'pongDestroyed';
-      else if (e.k === 'charm' && p.view.has('mind')) o = 'pongDestroyed';
-      else if (e.k === 'polymorph') o = 'both';
-      else if (e.k === 'gust' && b.power >= 3) o = 'deflect';
-      else if (e.k === 'deflect' || (e.k === 'fogDeflect' && block.boo.length) || (e.k === 'wallDeflect' && CLASSIC4.every(el => b.view.has(el)))) o = 'deflect';
-      else if (e.k === 'cerberus' && !(p.view.has('darkness') && p.view.has('life'))) o = 'pongDestroyed';
+      o = immediateOutcome(game, e, p, b);
       if (o) break;
-      if (IMMEDIATE_UNSEEN.has(e.k)) notes.push({ card: c.def.id, when: 'immediate' });
+      if (e.do ? passes(game, e, p, b) : IMMEDIATE_UNSEEN.has(e.k)) notes.push({ card: c.def.id, when: 'immediate' });
     }
   }
   if (!o) {
@@ -111,7 +120,7 @@ export function cobFromAnswer(req, pool, ans) {
 //  - for a Block, Immediate Effects whose result can't be worked out ahead (Gem of Life Stealing, Remove, Staff of the
 //    Arcane) and Death Ward (a Destroyed Block is Replayed), named by forecastOutcome;
 //  - the player's own persona, when it acts On Cobble in this position (and its Element condition is met).
-const IMMEDIATE_UNSEEN = new Set(['gem', 'remove', 'staff']);
+const IMMEDIATE_UNSEEN = new Set(['gem', 'remove']);
 const PERSONA_NEEDS = { calida: 'fire' };
 function couldChange(game, req, cr, view) {
   const out = [], seen = new Set();

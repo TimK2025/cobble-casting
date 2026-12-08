@@ -28,7 +28,10 @@ function play(api, cfg, seed) {
   try { while (!r.done) { const q = r.value; if (q.type === 'over') break; if (q.type !== 'tick') reqs.push(q.type + ':' + String(q.purpose || q.reason || '').replace(/^optional:.*/, 'optional') + ':' + JSON.stringify(q.options || null)); r = q.type === 'tick' ? it.next() : it.next(api.AI.answer(g, q)); } }
   catch (e) { return 'ERR ' + e.message; }
   // the play-by-play in words: the other checkout's sentences, or this one's events put into words (they must read the same)
-  const words = api.words ? l => api.words(g, l) : l => l.text;
+  // a card's own draw line (Energy Drain, Staff of the Arcane, Winds of Fate) became the plain verb draw line
+  // (2026-12-08); the rest of what it did has lines of its own. Compared as who drew how many.
+  const said = api.words ? l => api.words(g, l) : l => l.text;
+  const words = l => String(said(l)).replace(/^([^:]+): (P\d+) draws (\d+)(?: cards?)?(?:, .*)?\.$/, '$1: $2 draws $3.');
   if (api.words) refsSeen.push(g.log.map(l => JSON.stringify(api.refs(g, l)))); else refsSeen.push(g.log.map(l => JSON.stringify(l.refs || null)));
   return JSON.stringify([g.log.map(words), reqs, g.winners, g.players.map(p => [p.hand.length, p.coll.length, (p.bank || []).length, p.kit]), g.countAll()]);
 }

@@ -18,11 +18,11 @@ const WHEN = { C: 'Always', P: 'Puck only', B: 'Block only', CC: 'Always and at 
   IN: 'Incoming Puck', IM: 'Immediate (Block)', PL: 'On-Play', OP: 'On-Play, optional', WD: 'When Destroyed',
   K: 'While Banked', KT: 'Bank trigger', KC: 'Bank Collide', KR: 'When Revealed' };
 // how each condition key takes its value; a key the engine adds later and this list lacks is edited as JSON
-const COND_VALUE = { against: 'els', againstAll: 'els', except: 'els', with: 'els', strengthenedWith: 'els', boosts: 'num',
+const COND_VALUE = { against: 'els', againstAll: 'els', except: 'els', with: 'els', withAll: 'els', strengthenedWith: 'els', missing: 'els', boosts: 'num',
   boosted: 'bool', modified: 'bool', unmodified: 'bool', unstrengthened: 'bool', has: 'els', power: 'num', unblockable: 'bool' };
-const COND_WORDS = { against: 'against', againstAll: 'against all of', except: 'except against', with: 'with', strengthenedWith: 'Strengthened with',
+const COND_WORDS = { against: 'against', againstAll: 'against all of', except: 'except against', with: 'with', withAll: 'with all of', strengthenedWith: 'Strengthened with',
   boosts: 'with at least N Boosts', boosted: 'if Boosted', modified: 'if modified', unmodified: 'if unmodified', unstrengthened: 'if not Strengthened',
-  has: 'Puck has', power: 'Puck power at least', unblockable: 'Puck is Unblockable' };
+  has: 'Puck has', missing: 'Puck lacks', power: 'Puck power at least', unblockable: 'Puck is Unblockable' };
 const PER_FIXED = ['BOOST', 'mod', 'str', 'enh', 'shared', 'strAny'];
 const PER_EL = ['strEl', 'oppEl', 'inh'];
 const EL_NAMES = [...ELEMENTS, ...Object.keys(TURNINGS)];
@@ -124,9 +124,9 @@ function checkCard(c, isNew) {
 }
 
 // ---- plain words for an Effect ---------------------------------------------------------------------------------
-const elWords = v => Array.isArray(v) ? v.map(x => EL_LABEL[x] || x[0].toUpperCase() + x.slice(1)).join(' or ') : JSON.stringify(v);
+const elWords = (v, all) => Array.isArray(v) ? v.map(x => EL_LABEL[x] || x[0].toUpperCase() + x.slice(1)).join(all ? ' and ' : ' or ') : JSON.stringify(v);
 function condWords(c) {
-  return Object.entries(c).map(([k, v]) => COND_VALUE[k] === 'els' ? `${COND_WORDS[k]} ${elWords(v)}` : COND_VALUE[k] === 'num' ? COND_WORDS[k].replace('N', v).replace(/least$/, 'least ' + v)
+  return Object.entries(c).map(([k, v]) => COND_VALUE[k] === 'els' ? `${COND_WORDS[k]} ${elWords(v, k.endsWith('All'))}` : COND_VALUE[k] === 'num' ? COND_WORDS[k].replace('N', v).replace(/least$/, 'least ' + v)
     : v === true ? COND_WORDS[k] : v === false ? `not (${COND_WORDS[k]})` : `${k} ${JSON.stringify(v)}`).join(', ');
 }
 // a verb step in plain words: "pull 5 from deck, then replace this card from them"
