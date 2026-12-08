@@ -95,6 +95,7 @@ export function eventText(g, e) {
     case 'raiseDead': return `Raise Dead: ${N(e.card)} rises as the Core; Raise Dead becomes an Enhance.`;
     case 'replacedBy': return `${N(e.card)} is Replaced by ${N(e.by)}.`;
     case 'addedAs': return `${N(e.card)}: ${N(e.added)} added as ${SLOT_NAME[e.slot]}.`;
+    case 'reveals': return `${N(e.card)} reveals ${e.cards.map(N).join(', ') || 'nothing'}.`;
     case 'effectDraw': return `${N(e.card)}: ${P(e.seat)} draws ${e.n} card${s(e.n)}.`;
     case 'drawReplace': return `${N(e.card)}: ${P(e.seat)} draws ${e.n} card${s(e.n)}, then plays a Replacement.`;
     case 'pulls': return `${N(e.card)}: pulls ${e.cards.length} ${e.from === 'discard' ? 'discards' : 'deck cards'} (${names(e.cards)}).`;

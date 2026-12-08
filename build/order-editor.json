@@ -10,6 +10,8 @@
  "engine/choices.js",
  "engine/view.js",
  "engine/preview.js",
+ "engine/numbers.js",
+ "engine/verbs.js",
  "engine/game.js",
  "web/card-face.js",
  "editor/editor.js"

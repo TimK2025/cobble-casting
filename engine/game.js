@@ -14,6 +14,7 @@ import {
 import { fromChoice, withChoices } from './choices.js';
 import { view } from './view.js';
 import { preview } from './preview.js';
+import { runEffect, verbContext } from './verbs.js';
 
 // the outcomes the play-by-play announces (the others are reported by their own events)
 const ANNOUNCED_OUTCOMES = new Set(['pongDestroyed', 'redirect', 'deflect', 'blockDestroyed', 'both', 'unblockable']);
@@ -462,7 +463,7 @@ export class Game {
         if (e.w === 'OP') {
           if (e.k === 'treasure' && cr.core === next) continue;
           if (e.k === 'lich' && !(cr.str.length + cr.enh.length + cr.boo.length)) continue;
-          const yes = yield* this.choose(pid, `${next.def.name}: ${e.label}?`, [{ label: 'Yes', value: true }, { label: 'No', value: false }], 'optional:' + e.k);
+          const yes = yield* this.choose(pid, `${next.def.name}: ${e.label}?`, [{ label: 'Yes', value: true }, { label: 'No', value: false }], 'optional:' + (e.k || e.do));
           if (!yes) continue;
         }
         const r = yield* this.playEffect(cr, next, e, pid);
@@ -512,6 +513,8 @@ export class Game {
   }
 
   *playEffect(cr, c, e, pid) {
+    // an Effect written in the verb vocabulary (engine/verbs.js)
+    if (e.do) { yield* runEffect(verbContext(this, cr, c, pid), e); return; }
     // deck-card Bank Effects: Play (Goblin, Fireball)
     if (e.k === 'bankDeposit') { if (BANK_ON) yield* this.bankDeposit(pid, c.def.name, 'bank', { card: c.def.id }); return; }
     if (e.k === 'spendBoosts') {
