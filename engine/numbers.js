@@ -3,7 +3,7 @@
 // The references are read from the situation an Effect runs in, which the engine hands over as `refs`:
 // a function from a reference name to a number.
 export const NUMBER_REFS = ['puckTotalPower', 'colliderTotalPower', 'cardsInThisCob', 'boosts', 'modifiers', 'strengthens',
-  'strengthenElements', 'banked', 'heldCards', 'them'];
+  'strengthenElements', 'banked', 'heldCards', 'them', 'removed', 'itsRawPower'];
 
 export function numberOf(spec, refs) {
   if (typeof spec === 'number') return spec;

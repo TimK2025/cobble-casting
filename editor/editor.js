@@ -19,9 +19,9 @@ const WHEN = { C: 'Always', P: 'Puck only', B: 'Block only', CC: 'Always and at 
   K: 'While Banked', KT: 'Bank trigger', KC: 'Bank Collide', KR: 'When Revealed' };
 // how each condition key takes its value; a key the engine adds later and this list lacks is edited as JSON
 const COND_VALUE = { against: 'els', againstAll: 'els', except: 'els', with: 'els', withAll: 'els', strengthenedWith: 'els', missing: 'els', boosts: 'num',
-  boosted: 'bool', modified: 'bool', unmodified: 'bool', unstrengthened: 'bool', has: 'els', power: 'num', unblockable: 'bool' };
+  boosted: 'bool', modified: 'bool', unmodified: 'bool', unstrengthened: 'bool', core: 'bool', not: 'cond', has: 'els', power: 'num', unblockable: 'bool' };
 const COND_WORDS = { against: 'against', againstAll: 'against all of', except: 'except against', with: 'with', withAll: 'with all of', strengthenedWith: 'Strengthened with',
-  boosts: 'with at least N Boosts', boosted: 'if Boosted', modified: 'if modified', unmodified: 'if unmodified', unstrengthened: 'if not Strengthened',
+  boosts: 'with at least N Boosts', boosted: 'if Boosted', modified: 'if modified', unmodified: 'if unmodified', unstrengthened: 'if not Strengthened', core: 'if this card is the Core',
   has: 'Puck has', missing: 'Puck lacks', power: 'Puck power at least', unblockable: 'Puck is Unblockable' };
 const PER_FIXED = ['BOOST', 'mod', 'str', 'enh', 'shared', 'strAny'];
 const PER_EL = ['strEl', 'oppEl', 'inh'];
@@ -75,6 +75,7 @@ function checkCond(c, keys, where, out) {
     if (t === 'els') checkList(v, `${where} ${k}`, out);
     else if (t === 'num' && typeof v !== 'number') out.push(['err', `${where} ${k}: a number`]);
     else if (t === 'bool' && typeof v !== 'boolean') out.push(['err', `${where} ${k}: true or false`]);
+    else if (t === 'cond') checkCond(v, keys, `${where} not`, out);
   }
 }
 function checkEffect(e, i, out) {
@@ -126,13 +127,13 @@ function checkCard(c, isNew) {
 // ---- plain words for an Effect ---------------------------------------------------------------------------------
 const elWords = (v, all) => Array.isArray(v) ? v.map(x => EL_LABEL[x] || x[0].toUpperCase() + x.slice(1)).join(all ? ' and ' : ' or ') : JSON.stringify(v);
 function condWords(c) {
-  return Object.entries(c).map(([k, v]) => COND_VALUE[k] === 'els' ? `${COND_WORDS[k]} ${elWords(v, k.endsWith('All'))}` : COND_VALUE[k] === 'num' ? COND_WORDS[k].replace('N', v).replace(/least$/, 'least ' + v)
+  return Object.entries(c).map(([k, v]) => k === 'not' ? `not (${condWords(v)})` : COND_VALUE[k] === 'els' ? `${COND_WORDS[k]} ${elWords(v, k.endsWith('All'))}` : COND_VALUE[k] === 'num' ? COND_WORDS[k].replace('N', v).replace(/least$/, 'least ' + v)
     : v === true ? COND_WORDS[k] : v === false ? `not (${COND_WORDS[k]})` : `${k} ${JSON.stringify(v)}`).join(', ');
 }
 // a verb step in plain words: "pull 5 from deck, then replace this card from them"
 const numWords = n => n == null ? '' : typeof n === 'number' ? String(n) : `(${n.of}${n.mul ? ' ×' + n.mul : ''}${n.div ? ' ÷' + n.div : ''}${n.max != null ? ', at most ' + numWords(n.max) : ''})`;
 function verbWords(e) {
-  const bits = [e.do, e.n != null ? numWords(e.n) : '', e.what || '', e.from ? 'from ' + e.from : '', e.to ? 'as ' + e.to : '', e.pick === 'choose' ? '(choose)' : '', e.use != null ? 'using ' + e.use : ''].filter(Boolean);
+  const bits = [e.do, e.n != null ? numWords(e.n) : '', e.what || '', e.with ? 'with ' + elWords(e.with) : '', e.who ? '(' + e.who + ')' : '', e.from ? 'from ' + e.from : '', e.to ? 'as ' + e.to : '', e.pick === 'choose' ? '(choose)' : '', e.use != null ? 'using ' + e.use : ''].filter(Boolean);
   return bits.join(' ') + (e.then || []).map(t => ', then ' + verbWords(t)).join('');
 }
 function effectWords(e) {
@@ -378,7 +379,7 @@ function onClick(ev) {
   else if (d.efAdd !== undefined) c.effects = [...(c.effects || []), { w: 'C', k: 'add', add: { power: 1 } }];
   else if (d.efDel !== undefined) c.effects.splice(+d.efDel, 1);
   else if (d.efUp !== undefined) { const i = +d.efUp; [c.effects[i - 1], c.effects[i]] = [c.effects[i], c.effects[i - 1]]; }
-  else if (d.cadd) { const [i, which] = d.cadd.split(':'); const keys = which === 'if' ? CONDITION_KEYS : PUCK_CONDITION_KEYS; const e = c.effects[+i]; const k = keys.find(x => !(e[which] || {})[x]); if (!k) return; e[which] = { ...(e[which] || {}), [k]: COND_VALUE[k] === 'bool' ? true : COND_VALUE[k] === 'num' ? 1 : [] }; }
+  else if (d.cadd) { const [i, which] = d.cadd.split(':'); const keys = which === 'if' ? CONDITION_KEYS : PUCK_CONDITION_KEYS; const e = c.effects[+i]; const k = keys.find(x => !(e[which] || {})[x]); if (!k) return; e[which] = { ...(e[which] || {}), [k]: COND_VALUE[k] === 'bool' ? true : COND_VALUE[k] === 'num' ? 1 : COND_VALUE[k] === 'cond' ? {} : [] }; }
   else if (d.cdel) { const [i, which, k] = d.cdel.split(':'); const e = c.effects[+i]; delete e[which][k]; if (!Object.keys(e[which]).length) delete e[which]; }
   else return;
   renderForm(); renderPreview();

@@ -458,11 +458,9 @@ export class Game {
           const other = cr.role === 'block' ? (this.pong && this.pong.cr) : null;   // Against works only while facing (a Block's On-Play)
           let sv, ov = null;
           if (other && other.core) { const r = calcPair(this, other, cr, PH.PLAY); sv = r.b.view; ov = r.p.view; } else sv = calc(this, cr, null, PH.PLAY).view;
-          if (!holds(e.if, sv, ov)) continue;
+          if (!holds(e.if, sv, ov, { card: next, cr })) continue;
         }
         if (e.w === 'OP') {
-          if (e.k === 'treasure' && cr.core === next) continue;
-          if (e.k === 'lich' && !(cr.str.length + cr.enh.length + cr.boo.length)) continue;
           const yes = yield* this.choose(pid, `${next.def.name}: ${e.label}?`, [{ label: 'Yes', value: true }, { label: 'No', value: false }], 'optional:' + (e.k || e.do));
           if (!yes) continue;
         }
@@ -528,38 +526,6 @@ export class Game {
     }
     const nm = c.def.name;
     switch (e.k) {
-      case 'animate': {
-        const t = this.drawTop(); if (!t) return;
-        const oldCore = cr.core;
-        removeFromCreation(cr, c);
-        if (oldCore !== c) this.toDiscard([oldCore]);
-        cr.core = t; cr.str.push(c);
-        yield* this.note({ k: 'animate', card: c.def.id, core: t.def.id });
-        return;
-      }
-      case 'potion': {
-        if (!this.calc(cr, null, PH.PLAY).view.has('life')) return;
-        const got = this.pull(3, 'deck');
-        for (const t of got) { const slot = yield* this.placement(pid, t, cr); cr[slot].push(t); this.releasePulled([t]); }
-        const wasCore = cr.core === c;
-        removeFromCreation(cr, c); this.toDiscard([c]);
-        if (wasCore) { cr.destroyed = true; yield* this.note({ k: 'potionCore', n: got.length }, 'bad'); }
-        else yield* this.note({ k: 'potion', cards: got.map(x => x.def.id) });
-        return;
-      }
-      case 'raiseDead': {
-        const got = this.pull(5, 'discard');
-        if (!got.length) return;
-        const [pick] = yield* this.chooseCards(pid, got, `Raise Dead: choose a discard to become the new Core`, 1, 'strong');
-        this.releasePulled([pick]);
-        const oldCore = cr.core;
-        removeFromCreation(cr, c);
-        if (oldCore !== c) this.toDiscard([oldCore]);
-        cr.core = pick; cr.enh.push(c);
-        this.discardPulled();
-        yield* this.note({ k: 'raiseDead', card: pick.def.id });
-        return;
-      }
       case 'healing': {
         const n = this.drawTo(pid, 5);
         yield* this.note({ k: 'effectDraw', card: c.def.id, seat: pid, n });
@@ -569,16 +535,6 @@ export class Game {
         hand.splice(hand.indexOf(pick), 1);
         replaceCard(cr, c, pick); this.toDiscard([c]);
         yield* this.note({ k: 'replacedBy', card: c.def.id, by: pick.def.id });
-        return;
-      }
-      case 'kraken': {
-        for (const o of this.other(pid)) {
-          const h = this.players[o].hand;
-          if (!h.length) continue;
-          const [d] = yield* this.chooseCards(o, h, `Kraken: discard a card`, 1, 'weak');
-          h.splice(h.indexOf(d), 1); this.toDiscard([d]);
-          yield* this.note({ k: 'kraken', seat: o, card: d.def.id });
-        }
         return;
       }
       case 'mending': {
@@ -593,49 +549,6 @@ export class Game {
       }
       case 'mirrorSwap': {
         if (cr.role === 'block') { this.swapPending = true; yield* this.note({ k: 'swap', card: c.def.id }, 'big'); }
-        return;
-      }
-      case 'rapidDecay': {
-        const mods = cr.str.concat(cr.enh, cr.boo);
-        for (const x of mods) {
-          removeFromCreation(cr, x); this.toDiscard([x]);
-          for (const t of this.pull(2, 'deck')) { cr.boo.push(t); this.releasePulled([t]); }
-        }
-        if (mods.length) yield* this.note({ k: 'modsToBoosts', card: c.def.id, n: mods.length, boo: cr.boo.length });
-        return;
-      }
-      case 'scroll': {
-        const a = this.pull(1, 'deck'), b = this.pull(1, 'discard');
-        const got = a.concat(b);
-        if (!got.length) return;
-        const [use] = yield* this.chooseCards(pid, got, `Scroll: choose the card to put into the Cob (the other becomes a Boost)`, 1, 'strong');
-        const [old] = yield* this.chooseCards(pid, cardsOf(cr), `Scroll: which card should ${use.def.name} Replace?`, 1, 'weakInCreation');
-        this.releasePulled(got);
-        replaceCard(cr, old, use); this.toDiscard([old]);
-        for (const x of got) if (x !== use) { x.faceDown = true; x.playDone = true; cr.boo.push(x); }   // 2026-12-01 (hand rule): Boost, not Draw
-        yield* this.note({ k: 'scroll', card: old.def.id, by: use.def.id });
-        return;
-      }
-      case 'summonFamiliar': {
-        const got = this.pull(5, 'deck');
-        if (!got.length) return;
-        const [pick] = yield* this.chooseCards(pid, got, `Summon Familiar: choose the new Core`, 1, 'strong');
-        this.releasePulled([pick]);
-        const oldCore = cr.core;
-        removeFromCreation(cr, c);
-        if (oldCore !== c) this.toDiscard([oldCore]);
-        cr.core = pick; cr.enh.push(c);
-        this.discardPulled();
-        yield* this.note({ k: 'familiar', card: pick.def.id });
-        return;
-      }
-      case 'summonUndead': {
-        const got = this.pull(5, 'discard');
-        if (!got.length) return;
-        const life = got.filter(x => x.def.comp.includes('life'));
-        for (const x of life) cr.str.push(x);
-        this.releasePulled(life); this.discardPulled();
-        yield* this.note({ k: 'summonUndead', cards: got.map(x => x.def.id), rise: life.map(x => x.def.id) });
         return;
       }
       case 'summoning': {
@@ -659,29 +572,6 @@ export class Game {
         }
         yield* this.note({ k: 'summoning', cob: this.cobOf(nc) });
         return { replaced: yield* this.resolvePlay(nc, cr.owner) };
-      }
-      case 'sword': {
-        const earthStr = cr.str.filter(x => compOf(x, null).includes('earth'));
-        if (!earthStr.length) { cr.destroyed = true; yield* this.note({ k: 'swordFails' }, 'bad'); return; }
-        for (const x of earthStr) { removeFromCreation(cr, x); this.toDiscard([x]); }
-        yield* this.note({ k: 'sword', n: earthStr.length });
-        return;
-      }
-      case 'treasure': {
-        removeFromCreation(cr, c);
-        this.players[pid].coll.push(c);
-        yield* this.note({ k: 'chest', seat: pid }, 'big');
-        return;
-      }
-      case 'lich': {
-        const mods = cr.str.concat(cr.enh, cr.boo).filter(x => x !== c);
-        if (!mods.length) return;
-        const [d] = yield* this.chooseCards(pid, mods, 'Lich: discard which Modifier?', 1, 'weak');
-        removeFromCreation(cr, d); this.toDiscard([d]);
-        const got = this.pull(d.def.base, 'discard');
-        for (const t of got) { const slot = yield* this.placement(pid, t, cr); cr[slot].push(t); this.releasePulled([t]); }
-        yield* this.note({ k: 'lich', card: d.def.id, n: got.length });
-        return;
       }
       case 'wish': {
         const helper = yield* this.chooseTarget(pid, 'wish');

@@ -34,17 +34,43 @@ const REWRITE = {
   cerberus: e => ({ do: 'destroy', what: 'the Puck', ifPuck: { missing: ['darkness', 'life'] } }),
   fogDeflect: e => ({ do: 'deflect', if: { boosted: true } }),
   wallDeflect: e => ({ do: 'deflect', if: { withAll: ['earth', 'air', 'fire', 'water'] } }),
+  kraken: e => ({ do: 'discard', who: 'others', n: 1 }),
+  treasure: e => ({ do: 'collect', what: 'this card', if: { core: false } }),
+  lich: e => ({ do: 'remove', what: 'another Modifier', if: { modified: true }, then: [{ do: 'place', from: 'discards', n: { of: 'itsRawPower' } }] }),
+  summonUndead: e => ({ do: 'pull', from: 'discards', n: 5, then: [{ do: 'reveal' }, { do: 'place', from: 'them', with: ['life'], to: 'strengthen' }] }),
+  rapidDecay: e => ({ do: 'remove', what: 'all Modifiers', then: [{ do: 'place', from: 'deck', n: { of: 'removed', mul: 2 }, to: 'boost' }] }),
+  potion: e => ({ do: 'place', from: 'deck', n: 3, if: { with: ['life'] }, then: [{ do: 'remove', what: 'this card' }] }),
+  animate: e => ({ do: 'replace', what: 'the Core', from: 'deck', then: [{ do: 'place', what: 'this card', to: 'strengthen' }] }),
+  raiseDead: e => ({ do: 'pull', from: 'discards', n: 5, then: [{ do: 'replace', what: 'the Core', from: 'them', pick: 'choose' }, { do: 'place', what: 'this card', to: 'enhance' }] }),
+  summonFamiliar: e => ({ do: 'pull', from: 'deck', n: 5, then: [{ do: 'replace', what: 'the Core', from: 'them', pick: 'choose' }, { do: 'place', what: 'this card', to: 'enhance' }] }),
+  scroll: e => ({ do: 'pull', from: 'deck', n: 1, then: [{ do: 'pull', from: 'discards', n: 1 }, { do: 'replace', what: 'any card', from: 'them', pick: 'choose' }, { do: 'place', from: 'them', to: 'boost' }] }),
+  // The Sword becomes two Effects (see SPLIT)
   pullReplace: e => ({ do: 'pull', from: PILE[e.from], n: e.perCard ? { of: 'cardsInThisCob', mul: e.perCard } : e.n, then: [{ do: 'reveal' }, { do: 'replay', from: 'them', use: e.use }] }),
+};
+// kinds that become more than one Effect
+const SPLIT = {
+  sword: e => [{ w: e.w, if: { not: { strengthenedWith: ['earth'] } }, do: 'destroy', what: 'this Cob' }, { w: e.w, do: 'remove', what: 'Strengthens', with: ['earth'] }],
 };
 const keep = e => { const o = {}; for (const k of ['w', 'role', 'label', 'if', 'ifPuck']) if (e[k] !== undefined) o[k] = e[k]; return o; };
 // lines the verbs word differently on purpose: a card's own draw line (Energy Drain, Staff, Winds of Fate) becomes the
 // plain draw line; compared as who drew how many
 const DRAW_LINES = new Set(['energyDrain', 'staff', 'drawReplace', 'effectDraw']);
 const lineOf = (g, l) => l.ev && DRAW_LINES.has(l.ev.k) ? `DRAW ${l.ev.seat} ${l.ev.n}` : lineText(g, l);
+// an Effect's own play-by-play, which a rewrite words in the verbs' lines (one per step) on purpose: left out of the
+// line comparison. What the Effect did is still compared: the table at every request (snap) and at the end.
+const EFFECT_LINES = new Set(['animate', 'potion', 'potionCore', 'raiseDead', 'kraken', 'scroll', 'familiar', 'summonUndead', 'swordFails',
+  'sword', 'lich', 'chest', 'cobDestroyed', 'cobRemoves', 'cobRemovesCore', 'discards', 'collects', 'addedAs', 'replacedBy', 'pulls', 'reveals', 'modsToBoosts']);
+const ids = cs => cs.map(c => c.uid).join('.');
+const cobIds = cr => cr && cr.core ? [cr.core.uid, ids(cr.str), ids(cr.enh), ids(cr.boo), cr.destroyed ? 'X' : ''].join('/') : '-';
+const snap = g => [g.deck.length, g.discard.length, g.players.map(p => ids(p.hand.slice().sort((a, b) => a.uid - b.uid)) + ':' + ids(p.coll)).join(';'), cobIds(g.pong && g.pong.cr), cobIds(g.block)].join('|');
 const ORIGINAL = JSON.parse(JSON.stringify(EFFECTS));
 const rewritten = new Set();
 function useRewrites(on) {
-  for (const id in ORIGINAL) EFFECTS[id] = ORIGINAL[id].map(e => { if (!on || !REWRITE[e.k] || (process.env.K && process.env.K !== e.k)) return e; rewritten.add(id); return { ...keep(e), ...REWRITE[e.k](e) }; });
+  for (const id in ORIGINAL) EFFECTS[id] = ORIGINAL[id].flatMap(e => {
+    if (!on || !(REWRITE[e.k] || SPLIT[e.k]) || (process.env.K && process.env.K !== e.k)) return [e];
+    rewritten.add(id);
+    return SPLIT[e.k] ? SPLIT[e.k](e) : [{ ...keep(e), ...REWRITE[e.k](e) }];
+  });
 }
 const BASE = { aiLevel: 'clever', boostMode: 'per', redrawMods: false, receiveDraw: 'top', minCob: 2, bandRule: 'half', deckAuto: true, deckExtra: 0 };
 const SETUPS = [{ n: 2, deckMode: 'basic60' }, { n: 4, deckMode: 'basic60' }, { n: 2, deckMode: 'training' }, { n: 3, deckMode: 'training' }, { n: 2, deckMode: 'standard' }, { n: 4, deckMode: 'standard' }];
@@ -52,21 +78,21 @@ function play(su, seed) {
   const players = Array.from({ length: su.n }, (_, i) => ({ name: 'P' + i, ai: true, persona: 'random' }));
   const g = new Game({ ...BASE, deckMode: su.deckMode, players, seed });
   const it = g.run(); let r = it.next(); const reqs = [];
-  try { while (!r.done) { const q = r.value; if (q.type === 'over') break; if (q.type !== 'tick') reqs.push(q.type + ':' + (q.purpose || '').replace(/^optional:.*/, 'optional')); r = q.type === 'tick' ? it.next() : it.next(AI.answer(g, q)); } }
+  try { while (!r.done) { const q = r.value; if (q.type === 'over') break; if (q.type !== 'tick') reqs.push(q.type + ':' + (q.purpose || '').replace(/^optional:.*/, 'optional') + ' ' + snap(g)); r = q.type === 'tick' ? it.next() : it.next(AI.answer(g, q)); } }
   catch (e) { return { err: e.stack.split('\n').slice(0, 3).join(' ') }; }
-  return { lines: g.log.map(l => lineOf(g, l)), reqs, end: JSON.stringify([g.winners, g.players.map(p => [p.hand.length, p.coll.length])]), used: g.log.some(l => l.ev && (l.ev.k === 'addedAs' || l.ev.k === 'replacedBy')) };
+  return { lines: g.log.filter(l => !(l.ev && EFFECT_LINES.has(l.ev.k))).map(l => lineOf(g, l)), reqs, end: JSON.stringify([g.winners, g.players.map(p => [p.hand.length, p.coll.length])]), used: g.log.some(l => l.ev && (l.ev.k === 'addedAs' || l.ev.k === 'replacedBy')), kinds: g.log.filter(l => l.ev && EFFECT_LINES.has(l.ev.k)).map(l => l.ev.k) };
 }
 // where two games part: the first line of play, else the first request, else the end
 function firstDiff(a, b) {
   for (const part of ['lines', 'reqs']) for (let i = 0; i < Math.max(a[part].length, b[part].length); i++) if (a[part][i] !== b[part][i]) return `${part} ${i}: ${JSON.stringify(a[part][i])} vs ${JSON.stringify(b[part][i])}`;
   return `end: ${a.end} vs ${b.end}`;
 }
-let games = 0, same = 0, touched = 0; const diffs = [];
+let games = 0, same = 0, touched = 0; const diffs = [], seen = {};
 const ONLY = process.argv[3]; for (const su of SETUPS.filter(s => !ONLY || s.deckMode === ONLY)) for (let k = 0; k < N; k++) { const t0 = Date.now();
   const seed = 9000 + k * 7919 + su.n;
   useRewrites(false); const a = play(su, seed);
   useRewrites(true); const b = play(su, seed);
-  games++; if (a.used) touched++; if (process.env.V) console.log(su.deckMode, su.n, seed, Date.now() - t0, "ms");
+  games++; if (a.used) touched++; for (const k of a.kinds || []) seen[k] = (seen[k] || 0) + 1; if (process.env.V) console.log(su.deckMode, su.n, seed, Date.now() - t0, "ms");
   const A = JSON.stringify([a.lines, a.reqs, a.end, a.err]), B = JSON.stringify([b.lines, b.reqs, b.end, b.err]);
   if (A === B) { same++; continue; }
   if (diffs.length < 5) diffs.push(`${su.deckMode} ${su.n}p seed ${seed}: ${b.err || a.err || firstDiff(a, b)}`);
@@ -74,4 +100,5 @@ const ONLY = process.argv[3]; for (const su of SETUPS.filter(s => !ONLY || s.dec
 useRewrites(false);
 console.log(`Verbs check: ${same} of ${games} games identical (${touched} used a rewritten card's Effect); rewritten: ${[...rewritten].length} cards`);
 for (const d of diffs) console.log('  ' + d);
+if (process.env.SEEN) console.log('Effect lines in the original games:', JSON.stringify(seen));
 if (same !== games) process.exit(1);

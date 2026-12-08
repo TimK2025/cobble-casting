@@ -1,17 +1,19 @@
 // The verb vocabulary (sets repository FORMAT.md, "The verb vocabulary"): an Effect written as { w, do, ...settings,
 // then? } runs here, with no code for any one card. A chain (`then`) runs its steps in order; each step can name what
 // earlier steps produced: `them` (the cards a pull took) and `it` (the card or Cob last acted on).
-// Being built in stages (the Effect kinds audit, 2026-12-08). So far: draw, pull, place, replace, reveal, replay, Numbers.
-import { cardsOf, replaceCard } from './power.js';
+// Being built in stages (the Effect kinds audit, 2026-12-08). So far: draw, pull, place, replace, reveal, replay, destroy,
+// redirect, deflect, discard, remove, collect, Numbers.
+import { TURNINGS } from '../cards/index.js';
+import { cardsOf, compOf, removeFromCreation, replaceCard } from './power.js';
 import { numberOf } from './numbers.js';
 
-export const VERBS = ['draw', 'pull', 'place', 'replace', 'reveal', 'replay', 'destroy', 'redirect', 'deflect'];
+export const VERBS = ['draw', 'pull', 'place', 'replace', 'reveal', 'replay', 'destroy', 'redirect', 'deflect', 'discard', 'remove', 'collect'];
 const SLOT = { strengthen: 'str', enhance: 'enh', boost: 'boo' };
 
 // the situation an Effect runs in: the game, the Cob and card it belongs to, the player acting, and what earlier
 // steps of its chain produced
 // phase: 'play' (On-Play), 'incoming' (a Puck's Incoming Effects, step 1 of Receiving) or 'immediate' (a Block's, step 4)
-export function verbContext(g, cr, card, pid, phase = 'play') { return { g, cr, card, pid, phase, them: [], it: null, replacedSelf: false }; }
+export function verbContext(g, cr, card, pid, phase = 'play') { return { g, cr, card, pid, phase, them: [], it: null, removed: [], replacedSelf: false }; }
 
 function verbRefs(x) {
   const { cr, g } = x;
@@ -24,6 +26,8 @@ function verbRefs(x) {
       case 'heldCards': return g.players[x.pid].hand.length;
       case 'banked': return (g.players[x.pid].bank || []).length;
       case 'them': return x.them.length;
+      case 'removed': return x.removed.length;
+      case 'itsRawPower': return x.it ? x.it.def.base : 0;
       case 'puckTotalPower': if (x.puckPower) return x.puckPower(); break;
     }
     throw new Error(`the Number reference ${name} isn't readable here yet`);
@@ -32,6 +36,9 @@ function verbRefs(x) {
 const count = (x, spec, dflt = 1) => spec == null ? dflt : numberOf(spec, verbRefs(x));
 // a pile named in card data
 const takeOne = (g, from) => from === 'discards' ? g.takeDiscard() : g.drawTop();
+// a card list narrowed to those carrying any of the Elements (a Turning names its Elements)
+const withEls = (cards, list) => list ? cards.filter(c => compOf(c, null).some(el => list.flatMap(y => TURNINGS[y] || [y]).includes(el))) : cards;
+const modifiersOf = cr => cr.str.concat(cr.enh, cr.boo);
 // "this card", "the Core", "them", "it"
 function cardsNamed(x, what) {
   if (what === 'this card') return [x.card];
@@ -75,7 +82,7 @@ export function* runVerb(x, e) {
       break;
     }
     case 'pull': {
-      x.them = g.pull(count(x, e.n), e.from === 'discards' ? 'discard' : 'deck');
+      x.them = x.them.concat(g.pull(count(x, e.n), e.from === 'discards' ? 'discard' : 'deck'));   // a second Pull adds to them
       if (!x.them.length) return;   // nothing to use: the chain ends here
       x.pulledFrom = e.from === 'discards' ? 'discard' : 'deck';   // a Pull shows no one; chain a Reveal to show them
       break;
@@ -91,7 +98,8 @@ export function* runVerb(x, e) {
     }
     // what happens to the Puck: at the Immediate step these settle the Receive (immediateResult)
     case 'destroy': {
-      if (x.phase !== 'immediate') throw new Error('Destroy works at the Immediate step so far');
+      if (e.what === 'this Cob') { x.cr.destroyed = true; yield* g.note({ k: 'cobDestroyed', card: x.card.def.id, seat: x.cr.owner }, 'bad'); break; }
+      if (x.phase !== 'immediate') throw new Error('Destroy works on the Puck at the Immediate step so far');
       x.outcome = { 'the Puck': 'pongDestroyed', both: 'both' }[e.what];
       if (!x.outcome) throw new Error(`Destroy can't name ${JSON.stringify(e.what)} yet`);
       break;
@@ -109,9 +117,18 @@ export function* runVerb(x, e) {
     }
     case 'place': {
       const slot = SLOT[e.to] || null;
-      const n = count(x, e.n);
-      // the cards are taken first, then placed one by one (as at the table: lift them off the pile, then lay them)
-      const got = e.from === 'them' ? x.them.splice(0, n) : g.pull(n, e.from === 'discards' ? 'discard' : 'deck');
+      if (e.what === 'this card') {   // move this card into a slot of its Cob, from wherever it is now (its Cob or the discards)
+        const c = x.card;
+        if (removeFromCreation(x.cr, c) === null) { const i = g.discard.indexOf(c); if (i < 0) break; g.discard.splice(i, 1); }
+        x.cr[slot].push(c); x.it = c;
+        if (x.phase === 'play') yield* g.note({ k: 'addedAs', card: c.def.id, added: c.def.id, slot });
+        break;
+      }
+      // the cards are taken first, then placed one by one (as at the table: lift them off the pile, then lay them).
+      // From them: n of them (all, if n is left out) that carry the Elements named in `with`, if it is given
+      let got;
+      if (e.from === 'them') { const ok = withEls(x.them, e.with), take = e.n == null ? ok : ok.slice(0, count(x, e.n)); x.them = x.them.filter(c => !take.includes(c)); got = take; }
+      else got = g.pull(count(x, e.n), e.from === 'discards' ? 'discard' : 'deck');
       for (const t of got) {
         const s = slot || (yield* g.placement(x.pid, t, x.cr));
         if (s === 'boo') t.faceDown = true;
@@ -123,19 +140,60 @@ export function* runVerb(x, e) {
       break;
     }
     case 'replace': {
-      const [old] = cardsNamed(x, e.what || 'this card');
+      // what: a named card, or 'any card' (the player picks one in this Cob, after the card it is Replaced with)
+      const any = e.what === 'any card';
+      let [old] = any ? cardsOf(x.cr) : cardsNamed(x, e.what || 'this card');
       if (!old) break;
       let t;
       if (e.from !== 'them') t = takeOne(g, e.from);
-      else if (e.pick === 'choose') [t] = yield* g.chooseCards(x.pid, x.them, `${x.card.def.name}: choose a card to Replace ${old.def.name}`, 1, 'strong');
+      else if (e.pick === 'choose') [t] = yield* g.chooseCards(x.pid, x.them, any ? `${x.card.def.name}: choose the card to put into the Cob` : `${x.card.def.name}: choose a card to Replace ${old.def.name}`, 1, 'strong');
       else t = x.them[0];
       if (!t) break;
+      if (any) [old] = yield* g.chooseCards(x.pid, cardsOf(x.cr), `${x.card.def.name}: which card should ${t.def.name} Replace?`, 1, 'weakInCreation');
       if (x.them.includes(t)) x.them.splice(x.them.indexOf(t), 1);
       g.releasePulled([t]);
       replaceCard(x.cr, old, t); g.toDiscard([old]); x.it = t;
       if (old === x.card) x.replacedSelf = true;
       if (x.phase === 'play') yield* g.note({ k: 'replacedBy', card: old.def.id, by: t.def.id });
       else { t.playDone = true; yield* g.note({ k: 'puckCoreReplaced', card: x.card.def.id, old: old.def.id, by: t.def.id }); }
+      break;
+    }
+    // a card out of a Cob to the discards: this card, another Modifier (the player picks), all Modifiers, or the
+    // Strengthens (with: only those carrying the Elements). Taking a Cob's Core Destroys it.
+    case 'remove': {
+      let cs;
+      if (e.what === 'this card') cs = [x.card];
+      else if (e.what === 'another Modifier') {
+        const mods = modifiersOf(x.cr).filter(c => c !== x.card);
+        cs = mods.length ? yield* g.chooseCards(x.pid, mods, `${x.card.def.name}: Remove which Modifier?`, 1, 'weak') : [];
+      } else if (e.what === 'all Modifiers') cs = modifiersOf(x.cr);
+      else if (e.what === 'Strengthens') cs = withEls(x.cr.str, e.with);
+      else throw new Error(`Remove can't name ${JSON.stringify(e.what)} yet`);
+      x.removed = cs;
+      if (!cs.length) return;   // nothing Removed: the chain ends here
+      let core = false;
+      for (const c of cs) { if (removeFromCreation(x.cr, c) === 'core') core = true; g.toDiscard([c]); x.it = c; }
+      if (core) { x.cr.destroyed = true; yield* g.note({ k: 'cobRemovesCore', card: x.card.def.id, cards: cs.map(c => c.def.id) }, 'bad'); return; }
+      yield* g.note({ k: 'cobRemoves', card: x.card.def.id, cards: cs.map(c => c.def.id) });
+      break;
+    }
+    // cards from hands to the discards; who: 'others' (every other player, each choosing their own)
+    case 'discard': {
+      const seats = e.who === 'others' ? g.other(x.pid) : [x.pid];
+      for (const o of seats) {
+        const h = g.players[o].hand;
+        if (!h.length) continue;
+        const cs = yield* g.chooseCards(o, h, `${x.card.def.name}: discard ${count(x, e.n) === 1 ? 'a card' : count(x, e.n) + ' cards'}`, Math.min(count(x, e.n), h.length), 'weak');
+        for (const c of cs) h.splice(h.indexOf(c), 1);
+        g.toDiscard(cs);
+        yield* g.note({ k: 'discards', card: x.card.def.id, seat: o, cards: cs.map(c => c.def.id) });
+      }
+      break;
+    }
+    // a card to its player's Collection: this card, out of its Cob
+    case 'collect': {
+      const cs = cardsNamed(x, e.what || 'this card');
+      for (const c of cs) { removeFromCreation(x.cr, c); g.players[x.pid].coll.push(c); x.it = c; yield* g.note({ k: 'collects', card: c.def.id, seat: x.pid }, 'big'); }
       break;
     }
     default: throw new Error(`unknown verb: ${e.do}`);
