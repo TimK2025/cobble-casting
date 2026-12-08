@@ -44,6 +44,7 @@ const REWRITE = {
   raiseDead: e => ({ do: 'pull', from: 'discards', n: 5, then: [{ do: 'replace', what: 'the Core', from: 'them', pick: 'choose' }, { do: 'place', what: 'this card', to: 'enhance' }] }),
   summonFamiliar: e => ({ do: 'pull', from: 'deck', n: 5, then: [{ do: 'replace', what: 'the Core', from: 'them', pick: 'choose' }, { do: 'place', what: 'this card', to: 'enhance' }] }),
   scroll: e => ({ do: 'pull', from: 'deck', n: 1, then: [{ do: 'pull', from: 'discards', n: 1 }, { do: 'replace', what: 'any card', from: 'them', pick: 'choose' }, { do: 'place', from: 'them', to: 'boost' }] }),
+  mending: e => ({ do: 'pull', from: 'discards', n: 1, then: [{ do: 'replace', what: 'any card', from: 'them' }] }),
   // The Sword becomes two Effects (see SPLIT)
   pullReplace: e => ({ do: 'pull', from: PILE[e.from], n: e.perCard ? { of: 'cardsInThisCob', mul: e.perCard } : e.n, then: [{ do: 'reveal' }, { do: 'replay', from: 'them', use: e.use }] }),
 };
@@ -59,7 +60,7 @@ const lineOf = (g, l) => l.ev && DRAW_LINES.has(l.ev.k) ? `DRAW ${l.ev.seat} ${l
 // an Effect's own play-by-play, which a rewrite words in the verbs' lines (one per step) on purpose: left out of the
 // line comparison. What the Effect did is still compared: the table at every request (snap) and at the end.
 const EFFECT_LINES = new Set(['animate', 'potion', 'potionCore', 'raiseDead', 'kraken', 'scroll', 'familiar', 'summonUndead', 'swordFails',
-  'sword', 'lich', 'chest', 'cobDestroyed', 'cobRemoves', 'cobRemovesCore', 'discards', 'collects', 'addedAs', 'replacedBy', 'pulls', 'reveals', 'modsToBoosts']);
+  'sword', 'lich', 'chest', 'mending', 'cobDestroyed', 'cobRemoves', 'cobRemovesCore', 'discards', 'collects', 'addedAs', 'replacedBy', 'pulls', 'reveals', 'modsToBoosts']);
 const ids = cs => cs.map(c => c.uid).join('.');
 const cobIds = cr => cr && cr.core ? [cr.core.uid, ids(cr.str), ids(cr.enh), ids(cr.boo), cr.destroyed ? 'X' : ''].join('/') : '-';
 const snap = g => [g.deck.length, g.discard.length, g.players.map(p => ids(p.hand.slice().sort((a, b) => a.uid - b.uid)) + ':' + ids(p.coll)).join(';'), cobIds(g.pong && g.pong.cr), cobIds(g.block)].join('|');

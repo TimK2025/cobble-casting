@@ -99,7 +99,6 @@ export function eventText(g, e) {
     case 'collects': return `${P(e.seat)} Collects ${N(e.card)} mid-Rally!`;
     case 'effectDraw': return `${N(e.card)}: ${P(e.seat)} draws ${e.n} card${s(e.n)}.`;
     case 'pulls': return `${N(e.card)}: pulls ${e.cards.length} ${e.from === 'discard' ? 'discards' : 'deck cards'} (${names(e.cards)}).`;
-    case 'mending': return `Mending: ${N(e.card)} is Replaced by ${N(e.by)}.`;
     case 'swap': return `${N(e.card)}: the Puck and Block swap places!`;
     case 'summoning': return `Summoning: ${cobText(e.cob)}`;
     case 'wish': return `Wish: ${P(e.seat)} must build ${P(e.for)}'s Replacement from ${e.n} deck cards.`;

@@ -537,15 +537,6 @@ export class Game {
         yield* this.note({ k: 'replacedBy', card: c.def.id, by: pick.def.id });
         return;
       }
-      case 'mending': {
-        const t = this.takeDiscard(); if (!t) return;
-        this.pulled.push(t);
-        const [old] = yield* this.chooseCards(pid, cardsOf(cr), `Mending: which card should ${t.def.name} (a discard) Replace?`, 1, 'weakInCreation');
-        this.releasePulled([t]);
-        replaceCard(cr, old, t); this.toDiscard([old]);
-        yield* this.note({ k: 'mending', card: old.def.id, by: t.def.id });
-        return;
-      }
       case 'mirrorSwap': {
         if (cr.role === 'block') { this.swapPending = true; yield* this.note({ k: 'swap', card: c.def.id }, 'big'); }
         return;
