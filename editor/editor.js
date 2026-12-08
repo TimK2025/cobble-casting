@@ -7,6 +7,7 @@
 // ---------------------------------------------------------------------------
 import { SETS, SETS_SOURCE, ELEMENTS, TURNINGS, EFFECTS, BANK_CARDS, ART, FLAVOR, ICONS } from '../cards/index.js';
 import { CONDITION_KEYS, PUCK_CONDITION_KEYS } from '../engine/conditions.js';
+import { VERBS } from '../engine/verbs.js';
 import { esc, ic, cardHTML, FX_LABEL, EL_LABEL } from '../web/card-face.js';
 
 const EDITOR_KNOWN_FIELDS = ['id', 'name', 'type', 'rarity', 'level', 'release', 'comp', 'lay', 'fx', 'flavor', 'art', 'effects',
@@ -28,8 +29,8 @@ const EL_NAMES = [...ELEMENTS, ...Object.keys(TURNINGS)];
 
 // every Effect kind a card already uses: the engine reads these (it refuses one it doesn't know)
 const KNOWN_KINDS = new Set();
-for (const id in EFFECTS) for (const e of EFFECTS[id]) KNOWN_KINDS.add(e.k);
-for (const id in BANK_CARDS) for (const e of BANK_CARDS[id][1]) KNOWN_KINDS.add(e.k);
+for (const id in EFFECTS) for (const e of EFFECTS[id]) if (e.k) KNOWN_KINDS.add(e.k);
+for (const id in BANK_CARDS) for (const e of BANK_CARDS[id][1]) if (e.k) KNOWN_KINDS.add(e.k);
 // the drop-downs list them all (a datalist only offers what matches the text already typed, and some browsers show none)
 const KIND_OPTIONS = [...KNOWN_KINDS].sort((a, b) => a.localeCompare(b));
 const PER_OPTIONS = [...PER_FIXED, ...PER_EL.flatMap(p => ELEMENTS.map(e => `${p}:${e}`))];
@@ -80,7 +81,8 @@ function checkEffect(e, i, out) {
   const at = `Effect ${i + 1}`;
   if (!e || typeof e !== 'object') { out.push(['err', `${at}: not an Effect`]); return; }
   if (!WHEN[e.w]) out.push(['err', `${at}: "${e.w}" is not a timing (${Object.keys(WHEN).join(' ')})`]);
-  if (!e.k) out.push(['err', `${at}: no kind`]);
+  if (e.do) checkVerb(e, at, out);
+  else if (!e.k) out.push(['err', `${at}: no verb or kind`]);
   else if (!KNOWN_KINDS.has(e.k)) out.push(['warn', `${at}: no card uses the kind "${e.k}" yet. The engine refuses it until it is added there and to FORMAT.md`]);
   if (e.add !== undefined) {
     if (!e.add || typeof e.add !== 'object') out.push(['err', `${at} add: e.g. {"fire": 2}`]);
@@ -93,6 +95,12 @@ function checkEffect(e, i, out) {
   checkCond(e.if, CONDITION_KEYS, `${at} if`, out);
   checkCond(e.ifPuck, PUCK_CONDITION_KEYS, `${at} ifPuck`, out);
   if (e.ifPuck && e.w !== 'IM') out.push(['warn', `${at}: ifPuck is read on Immediate (IM) Effects`]);
+}
+// an Effect in the verb vocabulary, and each step of its chain
+function checkVerb(e, at, out) {
+  if (!VERBS.includes(e.do)) out.push(['err', `${at}: the engine has no verb "${e.do}" yet (it knows ${VERBS.join(', ')})`]);
+  if (e.then !== undefined && !Array.isArray(e.then)) out.push(['err', `${at} then: a list of steps`]);
+  (e.then || []).forEach((t, j) => { if (!t || !t.do) out.push(['err', `${at} then ${j + 1}: each step needs a verb`]); else checkVerb(t, `${at} then ${j + 1}`, out); });
 }
 function checkCard(c, isNew) {
   const out = [];
@@ -121,11 +129,18 @@ function condWords(c) {
   return Object.entries(c).map(([k, v]) => COND_VALUE[k] === 'els' ? `${COND_WORDS[k]} ${elWords(v)}` : COND_VALUE[k] === 'num' ? COND_WORDS[k].replace('N', v).replace(/least$/, 'least ' + v)
     : v === true ? COND_WORDS[k] : v === false ? `not (${COND_WORDS[k]})` : `${k} ${JSON.stringify(v)}`).join(', ');
 }
+// a verb step in plain words: "pull 5 from deck, then replace this card from them"
+const numWords = n => n == null ? '' : typeof n === 'number' ? String(n) : `(${n.of}${n.mul ? ' ×' + n.mul : ''}${n.div ? ' ÷' + n.div : ''}${n.max != null ? ', at most ' + numWords(n.max) : ''})`;
+function verbWords(e) {
+  const bits = [e.do, e.n != null ? numWords(e.n) : '', e.what || '', e.from ? 'from ' + e.from : '', e.to ? 'as ' + e.to : '', e.pick === 'choose' ? '(choose)' : '', e.use != null ? 'using ' + e.use : ''].filter(Boolean);
+  return bits.join(' ') + (e.then || []).map(t => ', then ' + verbWords(t)).join('');
+}
 function effectWords(e) {
+  if (e.do) return `${WHEN[e.w] || e.w}: ${verbWords(e)}${e.if ? ' · ' + condWords(e.if) : ''}${e.ifPuck ? ' · ' + condWords(e.ifPuck) : ''}`;
   const parts = [`${WHEN[e.w] || e.w}: ${e.k || '?'}`];
   if (e.add) parts.push(Object.entries(e.add).map(([k, n]) => `+${n} ${EL_LABEL[k] || k}`).join(' '));
   if (e.per) parts.push(`for each ${e.per}`);
-  const rest = Object.keys(e).filter(k => !['w', 'k', 'add', 'per', 'if', 'ifPuck'].includes(k));
+  const rest = Object.keys(e).filter(k => !['w', 'k', 'do', 'add', 'per', 'if', 'ifPuck'].includes(k));
   if (rest.length) parts.push(rest.map(k => `${k} ${JSON.stringify(e[k])}`).join(', '));
   if (e.if) parts.push(condWords(e.if));
   if (e.ifPuck) parts.push(condWords(e.ifPuck));
@@ -263,7 +278,7 @@ function renderForm() {
   </section>`;
 }
 function effectRow(e, i) {
-  const rest = {}; for (const k in e) if (!['w', 'k', 'add', 'per', 'if', 'ifPuck'].includes(k)) rest[k] = e[k];
+  const rest = {}; for (const k in e) if (!['w', 'k', 'do', 'add', 'per', 'if', 'ifPuck'].includes(k)) rest[k] = e[k];
   const condRows = (which, keys) => Object.entries(e[which] || {}).map(([k, v]) => `<div class="cond">
       <select data-ck="${i}:${which}:${esc(k)}">${keys.map(x => `<option${x === k ? ' selected' : ''}>${x}</option>`).join('')}${keys.includes(k) ? '' : `<option selected>${esc(k)}</option>`}</select>
       ${condInput(i, which, k, v)}<button data-cdel="${i}:${which}:${esc(k)}" title="Remove">×</button></div>`).join('');
@@ -271,8 +286,8 @@ function effectRow(e, i) {
   return `<div class="ef" data-ef="${i}">
     <div class="efhead"><b>${i + 1}</b>
       <select data-ew="${i}">${Object.entries(WHEN).map(([w, l]) => `<option value="${w}"${w === e.w ? ' selected' : ''}>${w} · ${esc(l)}</option>`).join('')}${WHEN[e.w] ? '' : `<option selected>${esc(e.w)}</option>`}</select>
-      <select data-ekindsel="${i}" aria-label="Kind">${KIND_OPTIONS.map(k => `<option${k === e.k ? ' selected' : ''}>${esc(k)}</option>`).join('')}<option value=""${KNOWN_KINDS.has(e.k) ? '' : ' selected'}>New kind…</option></select>
-      ${KNOWN_KINDS.has(e.k) ? '' : `<input data-ekind="${i}" value="${esc(e.k || '')}" placeholder="new kind">`}
+      <select data-ekindsel="${i}" aria-label="What it does"><optgroup label="Verbs">${VERBS.map(v => `<option value="do:${v}"${v === e.do ? ' selected' : ''}>${v}</option>`).join('')}</optgroup><optgroup label="Engine kinds (being retired)">${KIND_OPTIONS.map(k => `<option value="k:${esc(k)}"${!e.do && k === e.k ? ' selected' : ''}>${esc(k)}</option>`).join('')}<option value="k:"${e.do || KNOWN_KINDS.has(e.k) ? '' : ' selected'}>New kind…</option></optgroup></select>
+      ${e.do || KNOWN_KINDS.has(e.k) ? '' : `<input data-ekind="${i}" value="${esc(e.k || '')}" placeholder="new kind">`}
       <button data-ef-up="${i}" title="Move up"${i ? '' : ' disabled'}>↑</button><button data-ef-del="${i}" title="Remove Effect">×</button></div>
     <div class="row">
       <label class="fld"><span>Adds</span><input data-eadd="${i}" value="${esc(Object.entries(e.add || {}).map(([k, n]) => `${k} ${n}`).join(', '))}" placeholder="fire 2, power 1"></label>
@@ -324,13 +339,17 @@ function onInput(ev) {
     else { ed.typing.delete(d.fsel); if (t.value) c[d.fsel] = t.value; else delete c[d.fsel]; }
     if (ev.type === 'change') renderForm();
   }
-  else if (d.ekindsel !== undefined) { c.effects[+d.ekindsel].k = t.value; if (ev.type === 'change') renderForm(); }
+  else if (d.ekindsel !== undefined) {
+    const e = c.effects[+d.ekindsel], [kind, v] = [t.value.slice(0, t.value.indexOf(':')), t.value.slice(t.value.indexOf(':') + 1)];
+    if (kind === 'do') { e.do = v; delete e.k; } else { e.k = v; delete e.do; delete e.then; }
+    if (ev.type === 'change') renderForm();
+  }
   else if (d.eadd) { const o = {}; for (const part of t.value.split(',')) { const m = part.trim().match(/^([a-z]+)\s*[: ]\s*(-?\d+)$/i); if (m) o[m[1].toLowerCase()] = Number(m[2]); else if (part.trim()) o[part.trim()] = NaN; } if (Object.keys(o).length) c.effects[+d.eadd].add = o; else delete c.effects[+d.eadd].add; }
   else if (d.eper) { if (t.value.trim()) c.effects[+d.eper].per = t.value.trim(); else delete c.effects[+d.eper].per; }
   else if (d.erest) {
     const i = +d.erest, e = c.effects[i]; let o;
     try { o = t.value.trim() ? JSON.parse(t.value) : {}; } catch { return; }
-    for (const k in e) if (!['w', 'k', 'add', 'per', 'if', 'ifPuck'].includes(k)) delete e[k];
+    for (const k in e) if (!['w', 'k', 'do', 'add', 'per', 'if', 'ifPuck'].includes(k)) delete e[k];
     Object.assign(e, o);
   }
   else if (d.cv) { const [i, which, k] = d.cv.split(':'); setCond(+i, which, k, t.value, t); }

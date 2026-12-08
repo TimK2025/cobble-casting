@@ -14,7 +14,7 @@ import {
 import { fromChoice, withChoices } from './choices.js';
 import { view } from './view.js';
 import { preview } from './preview.js';
-import { runEffect, verbContext } from './verbs.js';
+import { replayedCob, runEffect, verbContext } from './verbs.js';
 
 // the outcomes the play-by-play announces (the others are reported by their own events)
 const ANNOUNCED_OUTCOMES = new Set(['pongDestroyed', 'redirect', 'deflect', 'blockDestroyed', 'both', 'unblockable']);
@@ -514,7 +514,7 @@ export class Game {
 
   *playEffect(cr, c, e, pid) {
     // an Effect written in the verb vocabulary (engine/verbs.js)
-    if (e.do) { yield* runEffect(verbContext(this, cr, c, pid), e); return; }
+    if (e.do) { const x = verbContext(this, cr, c, pid); yield* runEffect(x, e); const nc = replayedCob(x); return nc ? { replaced: nc } : undefined; }
     // deck-card Bank Effects: Play (Goblin, Fireball)
     if (e.k === 'bankDeposit') { if (BANK_ON) yield* this.bankDeposit(pid, c.def.name, 'bank', { card: c.def.id }); return; }
     if (e.k === 'spendBoosts') {
@@ -560,21 +560,6 @@ export class Game {
         yield* this.note({ k: 'raiseDead', card: pick.def.id });
         return;
       }
-      case 'replaceSelfDeck': {
-        const t = this.drawTop(); if (!t) return;
-        replaceCard(cr, c, t); this.toDiscard([c]);
-        yield* this.note({ k: 'replacedBy', card: c.def.id, by: t.def.id });
-        return;
-      }
-      case 'modifyFrom': {
-        const got = this.pull(e.n, e.from);
-        for (const t of got) {
-          const slot = e.place === 'any' ? yield* this.placement(pid, t, cr) : e.place;
-          cr[slot].push(t); this.releasePulled([t]);
-          yield* this.note({ k: 'addedAs', card: c.def.id, added: t.def.id, slot });
-        }
-        return;
-      }
       case 'healing': {
         const n = this.drawTo(pid, 5);
         yield* this.note({ k: 'effectDraw', card: c.def.id, seat: pid, n });
@@ -592,23 +577,6 @@ export class Game {
         else n = this.draw(pid, e.perCard * cardsOf(cr).length);
         yield* this.note({ k: 'drawReplace', card: c.def.id, seat: pid, n });
         return { replaced: yield* this.replacement(cr, pid, {}, c.def.id) };
-      }
-      case 'pullReplace': {
-        const got = this.pull(e.perCard ? e.perCard * cardsOf(cr).length : e.n, e.from);
-        if (!got.length) return;
-        const opts = { pool: got, faceDownUnless: e.faceDownUnless };
-        if (e.use === 'any') opts.min = 1; else opts.exact = Math.min(e.use, got.length);
-        yield* this.note({ k: 'pulls', card: c.def.id, from: e.from === 'discard' ? 'discard' : 'deck', cards: got.map(x => x.def.id) });
-        return { replaced: yield* this.replacement(cr, pid, opts, c.def.id) };
-      }
-      case 'pullReplaceCard': {
-        const got = this.pull(e.n, e.from);
-        if (!got.length) return;
-        const [pick] = yield* this.chooseCards(pid, got, `${nm}: choose a card to Replace ${nm}`, 1, 'strong');
-        this.releasePulled([pick]);
-        replaceCard(cr, c, pick); this.toDiscard([c]); this.discardPulled();
-        yield* this.note({ k: 'replacedBy', card: c.def.id, by: pick.def.id });
-        return;
       }
       case 'kraken': {
         for (const o of this.other(pid)) {
@@ -1056,20 +1024,12 @@ export class Game {
 
   *incoming(P, c, e, handler, flags) {
     const nm = c.def.name;
+    // an Effect written in the verb vocabulary (engine/verbs.js), on the incoming Puck
+    if (e.do) {
+      if (e.if && !holds(e.if, calc(this, P.cr, null, PH.PLAY).view, null)) return;
+      return yield* runEffect(verbContext(this, P.cr, c, P.cr.owner, 'incoming'), e);
+    }
     switch (e.k) {
-      case 'inReplaceCore': {
-        const t = this.drawTop(); if (!t || !P.cr.core) return;
-        const old = P.cr.core; replaceCard(P.cr, old, t); this.toDiscard([old]); t.playDone = true;
-        yield* this.note({ k: 'puckCoreReplaced', card: c.def.id, old: old.def.id, by: t.def.id });
-        return old === c ? 'replaced' : undefined;
-      }
-      case 'inModify': {
-        if (e.if && !holds(e.if, calc(this, P.cr, null, PH.PLAY).view, null)) return;
-        const got = this.pull(e.n, e.from);
-        for (const t of got) { if (e.place === 'boo') { t.faceDown = true; } t.playDone = true; P.cr[e.place].push(t); this.releasePulled([t]); }
-        if (got.length) yield* this.note({ k: 'puckAdded', card: c.def.id, place: e.place === 'boo' ? 'boo' : 'str', from: e.from === 'deck' ? 'deck' : 'discard', n: got.length });
-        return;
-      }
       case 'randomBlock': flags.randomBlock = true; return;
       case 'silence': flags.silence = true; return;
       case 'timeSkipIn': flags.skipEven = true; yield* this.note({ k: 'timeSkipWill', steps: [2, 4, 6] }); return;

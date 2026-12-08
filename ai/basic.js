@@ -237,7 +237,10 @@ export const AI = {
     if (req.purpose === 'playOrder') {
       // build the Cob up first; anything that draws per card or replays goes last
       const late = ['drawReplace', 'pullReplace', 'summoning', 'wish', 'raiseDead', 'summonFamiliar', 'potion', 'kraken', 'healing'];
-      const rank = o => Math.max(...(EFFECTS[o.card.def.id] || []).filter(e => e.w === 'PL' || e.w === 'OP').map(e => late.indexOf(e.k)));
+      // an Effect in verbs that ends in a Replay ranks with Pull-then-Replay
+      const replays = e => e.do === 'replay' || (e.then || []).some(replays);
+      const lateOf = e => late.indexOf(e.do ? (replays(e) ? 'pullReplace' : null) : e.k);
+      const rank = o => Math.max(...(EFFECTS[o.card.def.id] || []).filter(e => e.w === 'PL' || e.w === 'OP').map(lateOf));
       return req.options.slice().sort((x, y) => rank(x) - rank(y))[0].value;
     }
     if (req.purpose === 'summoning') {

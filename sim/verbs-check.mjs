@@ -20,12 +20,16 @@ const PILE = { deck: 'deck', discard: 'discards' }, SLOT = { str: 'strengthen', 
 const REWRITE = {
   replaceSelfDeck: e => ({ do: 'replace', what: 'this card', from: 'deck' }),
   modifyFrom: e => ({ do: 'place', from: PILE[e.from], n: e.n, ...(e.place === 'any' ? {} : { to: SLOT[e.place] }) }),
+  inModify: e => ({ do: 'place', from: PILE[e.from], n: e.n, to: SLOT[e.place] }),
+  inReplaceCore: e => ({ do: 'replace', what: 'the Core', from: 'deck' }),
+  pullReplaceCard: e => ({ do: 'pull', from: PILE[e.from], n: e.n, then: [{ do: 'replace', what: 'this card', from: 'them', pick: 'choose' }] }),
+  pullReplace: e => ({ do: 'pull', from: PILE[e.from], n: e.perCard ? { of: 'cardsInThisCob', mul: e.perCard } : e.n, then: [{ do: 'reveal' }, { do: 'replay', from: 'them', use: e.use }] }),
 };
 const keep = e => { const o = {}; for (const k of ['w', 'role', 'label', 'if']) if (e[k] !== undefined) o[k] = e[k]; return o; };
 const ORIGINAL = JSON.parse(JSON.stringify(EFFECTS));
 const rewritten = new Set();
 function useRewrites(on) {
-  for (const id in ORIGINAL) EFFECTS[id] = ORIGINAL[id].map(e => { if (!on || !REWRITE[e.k]) return e; rewritten.add(id); return { ...keep(e), ...REWRITE[e.k](e) }; });
+  for (const id in ORIGINAL) EFFECTS[id] = ORIGINAL[id].map(e => { if (!on || !REWRITE[e.k] || (process.env.K && process.env.K !== e.k)) return e; rewritten.add(id); return { ...keep(e), ...REWRITE[e.k](e) }; });
 }
 const BASE = { aiLevel: 'clever', boostMode: 'per', redrawMods: false, receiveDraw: 'top', minCob: 2, bandRule: 'half', deckAuto: true, deckExtra: 0 };
 const SETUPS = [{ n: 2, deckMode: 'basic60' }, { n: 4, deckMode: 'basic60' }, { n: 2, deckMode: 'training' }, { n: 3, deckMode: 'training' }, { n: 2, deckMode: 'standard' }, { n: 4, deckMode: 'standard' }];

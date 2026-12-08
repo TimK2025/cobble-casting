@@ -1,16 +1,17 @@
 // The verb vocabulary (sets repository FORMAT.md, "The verb vocabulary"): an Effect written as { w, do, ...settings,
 // then? } runs here, with no code for any one card. A chain (`then`) runs its steps in order; each step can name what
 // earlier steps produced: `them` (the cards a pull took) and `it` (the card or Cob last acted on).
-// Being built in stages (the Effect kinds audit, 2026-12-08). This stage: draw, pull, place, replace, reveal, Numbers.
+// Being built in stages (the Effect kinds audit, 2026-12-08). So far: draw, pull, place, replace, reveal, replay, Numbers.
 import { cardsOf, replaceCard } from './power.js';
 import { numberOf } from './numbers.js';
 
-export const VERBS = ['draw', 'pull', 'place', 'replace', 'reveal'];
+export const VERBS = ['draw', 'pull', 'place', 'replace', 'reveal', 'replay'];
 const SLOT = { strengthen: 'str', enhance: 'enh', boost: 'boo' };
 
 // the situation an Effect runs in: the game, the Cob and card it belongs to, the player acting, and what earlier
 // steps of its chain produced
-export function verbContext(g, cr, card, pid) { return { g, cr, card, pid, them: [], it: null }; }
+// phase: 'play' (On-Play) or 'incoming' (a Puck's Incoming Effects, step 1 of Receiving)
+export function verbContext(g, cr, card, pid, phase = 'play') { return { g, cr, card, pid, phase, them: [], it: null, replacedSelf: false }; }
 
 function verbRefs(x) {
   const { cr, g } = x;
@@ -39,11 +40,15 @@ function cardsNamed(x, what) {
   throw new Error(`a verb can't name ${JSON.stringify(what)} yet`);
 }
 
-// an Effect and its chain; cards a pull took that the chain didn't use go to the discards
+// an Effect and its chain; cards a pull took that the chain didn't use go to the discards.
+// Returns 'replaced' when the chain Replaced the card the Effect is on (its other Effects then don't run).
 export function* runEffect(x, e) {
   yield* runVerb(x, e);
   if (x.them.length) { x.g.toDiscard(x.them); x.g.releasePulled(x.them); x.them = []; }
+  return x.replacedSelf ? 'replaced' : undefined;
 }
+// the Cob an Effect's chain left in play after a Replay (the Play step carries on with it), or null
+export const replayedCob = x => x.replayed || null;
 
 export function* runVerb(x, e) {
   const { g } = x;
@@ -61,11 +66,21 @@ export function* runVerb(x, e) {
     }
     case 'pull': {
       x.them = g.pull(count(x, e.n), e.from === 'discards' ? 'discard' : 'deck');
+      if (!x.them.length) return;   // nothing to use: the chain ends here
+      x.pulledFrom = e.from === 'discards' ? 'discard' : 'deck';   // a Pull shows no one; chain a Reveal to show them
+      break;
+    }
+    case 'replay': {   // rebuild this Cob: from the hand, or from the cards a pull took (use: how many, or 'any')
+      const opts = {};
+      if (e.from === 'them') { opts.pool = x.them; if (e.use === 'any' || e.use == null) opts.min = 1; else opts.exact = Math.min(count(x, e.use), x.them.length); }
+      x.cr = yield* g.replacement(x.cr, x.pid, opts, x.card.def.id);
+      x.replayed = x.cr; x.them = [];
       break;
     }
     case 'reveal': {
       const cs = cardsNamed(x, e.what || 'them');
-      yield* g.note({ k: 'reveals', card: x.card.def.id, cards: cs.map(c => c.def.id) });
+      if ((e.what || 'them') === 'them' && x.pulledFrom) yield* g.note({ k: 'pulls', card: x.card.def.id, from: x.pulledFrom, cards: cs.map(c => c.def.id) });
+      else yield* g.note({ k: 'reveals', card: x.card.def.id, cards: cs.map(c => c.def.id) });
       break;
     }
     case 'place': {
@@ -76,19 +91,27 @@ export function* runVerb(x, e) {
       for (const t of got) {
         const s = slot || (yield* g.placement(x.pid, t, x.cr));
         if (s === 'boo') t.faceDown = true;
+        if (x.phase !== 'play') t.playDone = true;   // a card Placed after the Play step never has its Play
         x.cr[s].push(t); g.releasePulled([t]); x.it = t;
-        yield* g.note({ k: 'addedAs', card: x.card.def.id, added: t.def.id, slot: s });
+        if (x.phase === 'play') yield* g.note({ k: 'addedAs', card: x.card.def.id, added: t.def.id, slot: s });
       }
+      if (x.phase === 'incoming' && got.length) yield* g.note({ k: 'puckAdded', card: x.card.def.id, place: slot === 'boo' ? 'boo' : 'str', from: e.from === 'deck' ? 'deck' : 'discard', n: got.length });
       break;
     }
     case 'replace': {
       const [old] = cardsNamed(x, e.what || 'this card');
       if (!old) break;
-      const t = e.from === 'them' ? x.them.shift() : takeOne(g, e.from);
+      let t;
+      if (e.from !== 'them') t = takeOne(g, e.from);
+      else if (e.pick === 'choose') [t] = yield* g.chooseCards(x.pid, x.them, `${x.card.def.name}: choose a card to Replace ${old.def.name}`, 1, 'strong');
+      else t = x.them[0];
       if (!t) break;
+      if (x.them.includes(t)) x.them.splice(x.them.indexOf(t), 1);
       g.releasePulled([t]);
       replaceCard(x.cr, old, t); g.toDiscard([old]); x.it = t;
-      yield* g.note({ k: 'replacedBy', card: old.def.id, by: t.def.id });
+      if (old === x.card) x.replacedSelf = true;
+      if (x.phase === 'play') yield* g.note({ k: 'replacedBy', card: old.def.id, by: t.def.id });
+      else { t.playDone = true; yield* g.note({ k: 'puckCoreReplaced', card: x.card.def.id, old: old.def.id, by: t.def.id }); }
       break;
     }
     default: throw new Error(`unknown verb: ${e.do}`);

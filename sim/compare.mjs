@@ -11,6 +11,8 @@ function load(root, oldStyle) {
   const a = ctx.__a; if (!a.words) { delete a.words; delete a.refs; }   // older checkouts logged sentences
   return a;
 }
+// An optional question's purpose names the Effect behind it ('optional:' + kind or verb); only 'optional:' is read by the
+// computer players, so it is compared as 'optional'.
 // usage: node sim/compare.mjs <other checkout> — plays the same games on both and compares them move by move
 const A = load(process.argv[2], true);
 // this checkout: its modules, imported as they are (the Game sets its own card switches from its options)
@@ -23,7 +25,7 @@ function play(api, cfg, seed) {
   const players = Array.from({ length: cfg.n }, (_, i) => ({ name: 'P' + i, ai: true, persona: 'random', level: cfg.easy && i % 2 ? 'easy' : undefined }));
   const g = new api.Game({ ...BASE, startHand: cfg.hand, ...cfg.opts, players, seed });
   const it = g.run(); let r = it.next(), reqs = [];
-  try { while (!r.done) { const q = r.value; if (q.type === 'over') break; if (q.type !== 'tick') reqs.push(q.type + ':' + (q.purpose || q.reason || '') + ':' + JSON.stringify(q.options || null)); r = q.type === 'tick' ? it.next() : it.next(api.AI.answer(g, q)); } }
+  try { while (!r.done) { const q = r.value; if (q.type === 'over') break; if (q.type !== 'tick') reqs.push(q.type + ':' + String(q.purpose || q.reason || '').replace(/^optional:.*/, 'optional') + ':' + JSON.stringify(q.options || null)); r = q.type === 'tick' ? it.next() : it.next(api.AI.answer(g, q)); } }
   catch (e) { return 'ERR ' + e.message; }
   // the play-by-play in words: the other checkout's sentences, or this one's events put into words (they must read the same)
   const words = api.words ? l => api.words(g, l) : l => l.text;
