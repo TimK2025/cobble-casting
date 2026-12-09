@@ -13,6 +13,7 @@
  "engine/verbs.js",
  "engine/preview.js",
  "engine/game.js",
+ "narrate/printed.js",
  "web/card-face.js",
  "editor/editor.js"
 ]
