@@ -8,6 +8,8 @@ import { cardsOf, compOf, removeFromCreation, replaceCard } from './power.js';
 import { numberOf } from './numbers.js';
 
 export const VERBS = ['draw', 'pull', 'place', 'replace', 'reveal', 'replay', 'destroy', 'redirect', 'deflect', 'discard', 'remove', 'collect'];
+// the qualities (`is`): what a Cob is or has while the card shows, worked out with its Power (engine/power.js)
+export const QUALITIES = ['gains'];
 const SLOT = { strengthen: 'str', enhance: 'enh', boost: 'boo' };
 
 // the situation an Effect runs in: the game, the Cob and card it belongs to, the player acting, and what earlier

@@ -4,7 +4,7 @@
 import { ART, CARD_DATA, EFFECTS, ELEMENTS, FLAVOR, ICONS, STD_T1_RARITY } from '../cards/index.js';
 import { PERSONAS, PERSONA_IDS } from '../engine/personas.js';
 import {
-  DEFS, PH, calc, calcPair, cardsOf, newCreation
+  DEFS, PH, calc, calcPair, cardsOf, gainsNothing, newCreation
 } from '../engine/power.js';
 import { OUTCOME_LABEL, couldChangeText, describeCreation, lineRefs, lineText } from '../narrate/lines.js';
 import { BEAT_OF } from '../narrate/state.js';
@@ -173,11 +173,7 @@ function fxRowStates(c, cr) {
     try {
       if (!holds(e.if, mine.view, theirs ? theirs.view : null)) return 'off';
       const v = mine.view, ov = theirs ? theirs.view : null;
-      if (e.k === 'add' && e.per) {   // "each X" lines with no X give nothing
-        const mult = e.per === 'BOOST' ? v.boosts : e.per === 'mod' ? v.mods : e.per.startsWith('oppEl:') ? (ov ? ov.count(e.per.slice(6)) : 0)
-          : e.per === 'shared' ? (ov ? ELEMENTS.filter(el => v.has(el) && ov.has(el)).length : 0) : 1;
-        if (!mult) return 'off';
-      }
+      if (e.is === 'gains' && gainsNothing(e, v, ov)) return 'off';   // "each X" lines with no X give nothing
     } catch (err) { return ''; }
     return '';
   });

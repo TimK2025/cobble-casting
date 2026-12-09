@@ -5,6 +5,7 @@
 // ---------------------------------------------------------------------------
 import { CARD_DATA, CLASSIC4, EFFECTS, ELEMENTS } from '../cards/index.js';
 import { holds, isIfBoosted } from './conditions.js';
+import { isNumber, numberOf } from './numbers.js';
 import { PERSONAS } from './personas.js';
 export const PH = { PLAY: 0, OPPOSED: 1, COLLIDE: 2, PVP: 3 };
 
@@ -104,6 +105,14 @@ export function rawEffects(cr, oppV) {
   }
   return out;
 }
+// a gains line whose count comes to nothing on this Cob now ("+1 Darkness for each Boost" with no Boosts): the table
+// greys it out. Counts it can't read from the view alone count as something.
+const VIEW_COUNTS = { boosts: v => v.boosts, modifiers: v => v.mods, colliderElements: (v, ov, s) => ov ? ov.count(s.el) : 0,
+  sharedElements: (v, ov) => ov ? ELEMENTS.filter(el => v.has(el) && ov.has(el)).length : 0 };
+export function gainsNothing(e, view, oppV) {
+  const counts = Object.values(e.add || {}).filter(isNumber);
+  return counts.length > 0 && counts.every(n => VIEW_COUNTS[n.of] && VIEW_COUNTS[n.of](view, oppV, n) === 0);
+}
 export function activeEffects(cr, phase, oppV) {
   let list = rawEffects(cr, oppV).filter(e => isActive(e, cr.role, phase));
   if (phase >= PH.COLLIDE && oppV && list.some(e => e.k === 'mimic')) {
@@ -174,28 +183,36 @@ function calcCob(game, cr, oppV, phase) {
     for (const e of effs) {
       if (['mulStr', 'mulInh', 'enhEls', 'inferno'].includes(e.k) && ok(e)) parts.push({ name: e.src.def.name, id: e.src.def.id, note: e.k === 'inferno' ? 'Elements become Fire ×2' : e.k === 'enhEls' ? 'Enhance Elements ×' + e.f : (e.k === 'mulStr' ? 'Strengthen ' : '') + (e.els === 'all' ? 'Elements' : e.els.join('/')) + ' ×' + e.f });
     }
+    // the gains quality: { is: 'gains', add: { el: n or a Number } } (sets FORMAT.md, Numbers)
+    const refs = (name, spec) => {
+      switch (name) {
+        case 'boosts': return boostMode === 'once' ? (view.boosts > 0 ? 1 : 0) : view.boosts;
+        case 'modifiers': return view.mods;
+        case 'strengthens': return cr.str.length;
+        case 'enhances': return cr.enh.length;
+        case 'structureElements': return inh[spec.el] || 0;
+        case 'colliderElements': return oppV ? oppV.count(spec.el) : 0;
+        case 'strengthenElements': return spec.el ? strEls[spec.el] || 0 : ELEMENTS.reduce((a, el) => a + (strEls[el] || 0), 0);
+        case 'sharedElements': return oppV ? ELEMENTS.filter(el => view.has(el) && oppV.has(el)).length : 0;
+        case 'cardsInThisCob': return view.cards;
+      }
+      throw new Error(`the Number reference ${name} isn't readable in a Cob's Power yet`);
+    };
     for (const e of effs) {
-      if (e.k !== 'add' || !ok(e)) continue;
-      let mult = 1;
-      if (e.per === 'BOOST') mult = boostMode === 'once' ? (view.boosts > 0 ? 1 : 0) : view.boosts;
-      else if (e.per === 'mod') mult = view.mods;
-      else if (e.per === 'str') mult = cr.str.length;
-      else if (e.per === 'enh') mult = cr.enh.length;
-      else if (e.per && e.per.startsWith('inh:')) mult = inh[e.per.slice(4)] || 0;
-      else if (e.per && e.per.startsWith('oppEl:')) mult = oppV ? oppV.count(e.per.slice(6)) : 0;
-      else if (e.per === 'strAny') mult = ELEMENTS.reduce((a, el) => a + (strEls[el] || 0), 0);
-      else if (e.per && e.per.startsWith('strEl:')) mult = strEls[e.per.slice(6)] || 0;
-      else if (e.per === 'shared') mult = oppV ? ELEMENTS.filter(el => view.has(el) && oppV.has(el)).length : 0;
+      if (e.is !== 'gains' || !ok(e)) continue;
       let gained = 0; const gains = {};
       const bt = game && game.opts && game.opts.boostTarget;
-      if (bt && (e.per === 'BOOST' || isIfBoosted(e.if))) {   // test: lift each Boost payoff to the target Total Power
-        const base = Object.values(e.add).reduce((a, n) => a + n, 0), extra = Math.max(0, bt - base) * mult;
+      const perBoost = Object.values(e.add).some(v => isNumber(v) && v.of === 'boosts');
+      if (bt && (perBoost || isIfBoosted(e.if))) {   // test: lift each Boost payoff to the target Total Power
+        const base = Object.values(e.add).reduce((a, v) => a + (isNumber(v) ? (v.mul == null ? 1 : v.mul) : v), 0);
+        const extra = Math.max(0, bt - base) * (perBoost ? refs('boosts') : 1);
         if (extra) { addPower += extra; gained += extra; gains.power = (gains.power || 0) + extra; }
       }
-      for (const [el, n] of Object.entries(e.add)) {
-        if (el === 'power') addPower += n * mult; else els[el] = (els[el] || 0) + n * mult;
-        gained += n * mult;
-        if (n * mult) gains[el] = (gains[el] || 0) + n * mult;
+      for (const [el, v] of Object.entries(e.add)) {
+        const n = numberOf(v, refs);
+        if (el === 'power') addPower += n; else els[el] = (els[el] || 0) + n;
+        gained += n;
+        if (n) gains[el] = (gains[el] || 0) + n;
       }
       if (gained) parts.push({ name: e.src.def.name, id: e.src.def.id, amt: gained, gains });
     }

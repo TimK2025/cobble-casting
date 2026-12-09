@@ -7,7 +7,8 @@
 // ---------------------------------------------------------------------------
 import { SETS, SETS_SOURCE, ELEMENTS, TURNINGS, EFFECTS, BANK_CARDS, ART, FLAVOR, ICONS } from '../cards/index.js';
 import { CONDITION_KEYS, PUCK_CONDITION_KEYS } from '../engine/conditions.js';
-import { VERBS } from '../engine/verbs.js';
+import { QUALITIES, VERBS } from '../engine/verbs.js';
+import { NUMBER_REFS, isNumber } from '../engine/numbers.js';
 import { esc, ic, cardHTML, FX_LABEL, EL_LABEL } from '../web/card-face.js';
 
 const EDITOR_KNOWN_FIELDS = ['id', 'name', 'type', 'rarity', 'level', 'release', 'comp', 'lay', 'fx', 'flavor', 'art', 'effects',
@@ -23,8 +24,6 @@ const COND_VALUE = { against: 'els', againstAll: 'els', except: 'els', with: 'el
 const COND_WORDS = { against: 'against', againstAll: 'against all of', except: 'except against', with: 'with', withAll: 'with all of', strengthenedWith: 'Strengthened with',
   boosts: 'with at least N Boosts', boosted: 'if Boosted', modified: 'if modified', unmodified: 'if unmodified', unstrengthened: 'if not Strengthened', core: 'if this card is the Core',
   has: 'Puck has', missing: 'Puck lacks', power: 'Puck power at least', unblockable: 'Puck is Unblockable' };
-const PER_FIXED = ['BOOST', 'mod', 'str', 'enh', 'shared', 'strAny'];
-const PER_EL = ['strEl', 'oppEl', 'inh'];
 const EL_NAMES = [...ELEMENTS, ...Object.keys(TURNINGS)];
 
 // every Effect kind a card already uses: the engine reads these (it refuses one it doesn't know)
@@ -33,7 +32,17 @@ for (const id in EFFECTS) for (const e of EFFECTS[id]) if (e.k) KNOWN_KINDS.add(
 for (const id in BANK_CARDS) for (const e of BANK_CARDS[id][1]) if (e.k) KNOWN_KINDS.add(e.k);
 // the drop-downs list them all (a datalist only offers what matches the text already typed, and some browsers show none)
 const KIND_OPTIONS = [...KNOWN_KINDS].sort((a, b) => a.localeCompare(b));
-const PER_OPTIONS = [...PER_FIXED, ...PER_EL.flatMap(p => ELEMENTS.map(e => `${p}:${e}`))];
+// gains: "Adds" holds the amounts, "For each" the Number they count (a reference, with an Element for some)
+const EL_REFS = ['structureElements', 'colliderElements', 'strengthenElements'];
+const GAIN_COUNTS = [...NUMBER_REFS.filter(r => r !== 'puckTotalPower' && r !== 'them' && r !== 'removed' && r !== 'itsRawPower'), ...EL_REFS.flatMap(r => ELEMENTS.map(e => `${r}:${e}`))];
+function gainsSplit(e) {
+  const vals = Object.entries(e.add || {}), num = vals.map(([, v]) => v).find(isNumber);
+  return { amounts: vals.map(([k, v]) => [k, isNumber(v) ? (v.mul == null ? 1 : v.mul) : v]), per: num ? num.of + (num.el ? ':' + num.el : '') : '' };
+}
+function gainsJoin(amounts, per) {
+  const [of, el] = per ? per.split(':') : [];
+  return Object.fromEntries(amounts.map(([k, n]) => [k, !of ? n : { of, ...(el ? { el } : {}), ...(n === 1 ? {} : { mul: n }) }]));
+}
 const OTHER = '__other__';
 const ART_PATHS = [...new Set(Object.values(ART).map(a => a[0]))].sort();
 
@@ -83,16 +92,14 @@ function checkEffect(e, i, out) {
   if (!e || typeof e !== 'object') { out.push(['err', `${at}: not an Effect`]); return; }
   if (!WHEN[e.w]) out.push(['err', `${at}: "${e.w}" is not a timing (${Object.keys(WHEN).join(' ')})`]);
   if (e.do) checkVerb(e, at, out);
-  else if (!e.k) out.push(['err', `${at}: no verb or kind`]);
+  else if (e.is) { if (!QUALITIES.includes(e.is)) out.push(['err', `${at}: the engine has no quality "${e.is}" yet (it knows ${QUALITIES.join(', ')})`]); }
+  else if (!e.k) out.push(['err', `${at}: no verb, quality or kind`]);
   else if (!KNOWN_KINDS.has(e.k)) out.push(['warn', `${at}: no card uses the kind "${e.k}" yet. The engine refuses it until it is added there and to FORMAT.md`]);
   if (e.add !== undefined) {
     if (!e.add || typeof e.add !== 'object') out.push(['err', `${at} add: e.g. {"fire": 2}`]);
-    else for (const k in e.add) { if (!COMP_ICONS.includes(k)) out.push(['err', `${at} add: "${k}" is not an Element or power`]); if (typeof e.add[k] !== 'number') out.push(['err', `${at} add ${k}: a number`]); }
+    else for (const k in e.add) { if (!COMP_ICONS.includes(k)) out.push(['err', `${at} add: "${k}" is not an Element or power`]); if (isNumber(e.add[k])) { if (!NUMBER_REFS.includes(e.add[k].of)) out.push(['err', `${at} add ${k}: no Number reference "${e.add[k].of}"`]); } else if (typeof e.add[k] !== 'number') out.push(['err', `${at} add ${k}: a number or a Number`]); }
   }
-  if (e.per !== undefined) {
-    const [p, el] = String(e.per).split(':');
-    if (!(PER_FIXED.includes(e.per) || (PER_EL.includes(p) && ELEMENTS.includes(el)))) out.push(['err', `${at} per: "${e.per}" is not one the engine reads`]);
-  }
+  if (e.per !== undefined) out.push(['err', `${at} per: retired; a gains amount counts with a Number instead (For each)`]);
   checkCond(e.if, CONDITION_KEYS, `${at} if`, out);
   checkCond(e.ifPuck, PUCK_CONDITION_KEYS, `${at} ifPuck`, out);
   if (e.ifPuck && e.w !== 'IM') out.push(['warn', `${at}: ifPuck is read on Immediate (IM) Effects`]);
@@ -138,10 +145,11 @@ function verbWords(e) {
 }
 function effectWords(e) {
   if (e.do) return `${WHEN[e.w] || e.w}: ${verbWords(e)}${e.if ? ' · ' + condWords(e.if) : ''}${e.ifPuck ? ' · ' + condWords(e.ifPuck) : ''}`;
+  if (e.is === 'gains') { const g = gainsSplit(e); return `${WHEN[e.w] || e.w}: gains ${g.amounts.map(([k, n]) => `+${n} ${EL_LABEL[k] || k}`).join(' ')}${g.per ? ' for each ' + g.per : ''}${e.if ? ' · ' + condWords(e.if) : ''}`; }
   const parts = [`${WHEN[e.w] || e.w}: ${e.k || '?'}`];
   if (e.add) parts.push(Object.entries(e.add).map(([k, n]) => `+${n} ${EL_LABEL[k] || k}`).join(' '));
   if (e.per) parts.push(`for each ${e.per}`);
-  const rest = Object.keys(e).filter(k => !['w', 'k', 'do', 'add', 'per', 'if', 'ifPuck'].includes(k));
+  const rest = Object.keys(e).filter(k => !['w', 'k', 'do', 'is', 'add', 'per', 'if', 'ifPuck'].includes(k));
   if (rest.length) parts.push(rest.map(k => `${k} ${JSON.stringify(e[k])}`).join(', '));
   if (e.if) parts.push(condWords(e.if));
   if (e.ifPuck) parts.push(condWords(e.ifPuck));
@@ -279,20 +287,20 @@ function renderForm() {
   </section>`;
 }
 function effectRow(e, i) {
-  const rest = {}; for (const k in e) if (!['w', 'k', 'do', 'add', 'per', 'if', 'ifPuck'].includes(k)) rest[k] = e[k];
+  const rest = {}; for (const k in e) if (!['w', 'k', 'do', 'is', 'add', 'per', 'if', 'ifPuck'].includes(k)) rest[k] = e[k];
   const condRows = (which, keys) => Object.entries(e[which] || {}).map(([k, v]) => `<div class="cond">
       <select data-ck="${i}:${which}:${esc(k)}">${keys.map(x => `<option${x === k ? ' selected' : ''}>${x}</option>`).join('')}${keys.includes(k) ? '' : `<option selected>${esc(k)}</option>`}</select>
       ${condInput(i, which, k, v)}<button data-cdel="${i}:${which}:${esc(k)}" title="Remove">×</button></div>`).join('');
-  const per = e.per || '';
+  const per = e.is === 'gains' ? gainsSplit(e).per : e.per || '';
   return `<div class="ef" data-ef="${i}">
     <div class="efhead"><b>${i + 1}</b>
       <select data-ew="${i}">${Object.entries(WHEN).map(([w, l]) => `<option value="${w}"${w === e.w ? ' selected' : ''}>${w} · ${esc(l)}</option>`).join('')}${WHEN[e.w] ? '' : `<option selected>${esc(e.w)}</option>`}</select>
-      <select data-ekindsel="${i}" aria-label="What it does"><optgroup label="Verbs">${VERBS.map(v => `<option value="do:${v}"${v === e.do ? ' selected' : ''}>${v}</option>`).join('')}</optgroup><optgroup label="Engine kinds (being retired)">${KIND_OPTIONS.map(k => `<option value="k:${esc(k)}"${!e.do && k === e.k ? ' selected' : ''}>${esc(k)}</option>`).join('')}<option value="k:"${e.do || KNOWN_KINDS.has(e.k) ? '' : ' selected'}>New kind…</option></optgroup></select>
-      ${e.do || KNOWN_KINDS.has(e.k) ? '' : `<input data-ekind="${i}" value="${esc(e.k || '')}" placeholder="new kind">`}
+      <select data-ekindsel="${i}" aria-label="What it does"><optgroup label="Verbs">${VERBS.map(v => `<option value="do:${v}"${v === e.do ? ' selected' : ''}>${v}</option>`).join('')}</optgroup><optgroup label="Qualities">${QUALITIES.map(v => `<option value="is:${v}"${v === e.is ? ' selected' : ''}>${v}</option>`).join('')}</optgroup><optgroup label="Engine kinds (being retired)">${KIND_OPTIONS.map(k => `<option value="k:${esc(k)}"${!e.do && !e.is && k === e.k ? ' selected' : ''}>${esc(k)}</option>`).join('')}<option value="k:"${e.do || e.is || KNOWN_KINDS.has(e.k) ? '' : ' selected'}>New kind…</option></optgroup></select>
+      ${e.do || e.is || KNOWN_KINDS.has(e.k) ? '' : `<input data-ekind="${i}" value="${esc(e.k || '')}" placeholder="new kind">`}
       <button data-ef-up="${i}" title="Move up"${i ? '' : ' disabled'}>↑</button><button data-ef-del="${i}" title="Remove Effect">×</button></div>
     <div class="row">
-      <label class="fld"><span>Adds</span><input data-eadd="${i}" value="${esc(Object.entries(e.add || {}).map(([k, n]) => `${k} ${n}`).join(', '))}" placeholder="fire 2, power 1"></label>
-      <label class="fld"><span>For each</span><select data-eper="${i}"><option value="">(once)</option>${PER_OPTIONS.map(k => `<option${k === per ? ' selected' : ''}>${k}</option>`).join('')}${!per || PER_OPTIONS.includes(per) ? '' : `<option selected>${esc(per)}</option>`}</select></label>
+      <label class="fld"><span>Adds</span><input data-eadd="${i}" value="${esc((e.is === 'gains' ? gainsSplit(e).amounts : Object.entries(e.add || {})).map(([k, n]) => `${k} ${n}`).join(', '))}" placeholder="fire 2, power 1"></label>
+      ${e.is === 'gains' ? `<label class="fld"><span>For each</span><select data-eper="${i}"><option value="">(once)</option>${GAIN_COUNTS.map(k => `<option${k === per ? ' selected' : ''}>${k}</option>`).join('')}${!per || GAIN_COUNTS.includes(per) ? '' : `<option selected>${esc(per)}</option>`}</select></label>` : ''}
     </div>
     <div class="conds"><span class="lab">If</span>${condRows('if', CONDITION_KEYS)}<button data-cadd="${i}:if">+ condition</button></div>
     ${e.w === 'IM' || e.ifPuck ? `<div class="conds"><span class="lab">If the Puck</span>${condRows('ifPuck', PUCK_CONDITION_KEYS)}<button data-cadd="${i}:ifPuck">+ Puck condition</button></div>` : ''}
@@ -342,15 +350,15 @@ function onInput(ev) {
   }
   else if (d.ekindsel !== undefined) {
     const e = c.effects[+d.ekindsel], [kind, v] = [t.value.slice(0, t.value.indexOf(':')), t.value.slice(t.value.indexOf(':') + 1)];
-    if (kind === 'do') { e.do = v; delete e.k; } else { e.k = v; delete e.do; delete e.then; }
+    if (kind === 'do') { e.do = v; delete e.k; delete e.is; } else if (kind === 'is') { e.is = v; delete e.k; delete e.do; delete e.then; delete e.per; } else { e.k = v; delete e.do; delete e.is; delete e.then; }
     if (ev.type === 'change') renderForm();
   }
-  else if (d.eadd) { const o = {}; for (const part of t.value.split(',')) { const m = part.trim().match(/^([a-z]+)\s*[: ]\s*(-?\d+)$/i); if (m) o[m[1].toLowerCase()] = Number(m[2]); else if (part.trim()) o[part.trim()] = NaN; } if (Object.keys(o).length) c.effects[+d.eadd].add = o; else delete c.effects[+d.eadd].add; }
-  else if (d.eper) { if (t.value.trim()) c.effects[+d.eper].per = t.value.trim(); else delete c.effects[+d.eper].per; }
+  else if (d.eadd) { const o = {}; for (const part of t.value.split(',')) { const m = part.trim().match(/^([a-z]+)\s*[: ]\s*(-?\d+)$/i); if (m) o[m[1].toLowerCase()] = Number(m[2]); else if (part.trim()) o[part.trim()] = NaN; } const e = c.effects[+d.eadd]; if (!Object.keys(o).length) delete e.add; else e.add = e.is === 'gains' ? gainsJoin(Object.entries(o), gainsSplit(e).per) : o; }
+  else if (d.eper) { const e = c.effects[+d.eper]; if (e.is === 'gains') e.add = gainsJoin(gainsSplit(e).amounts, t.value.trim()); else if (t.value.trim()) e.per = t.value.trim(); else delete e.per; }
   else if (d.erest) {
     const i = +d.erest, e = c.effects[i]; let o;
     try { o = t.value.trim() ? JSON.parse(t.value) : {}; } catch { return; }
-    for (const k in e) if (!['w', 'k', 'do', 'add', 'per', 'if', 'ifPuck'].includes(k)) delete e[k];
+    for (const k in e) if (!['w', 'k', 'do', 'is', 'add', 'per', 'if', 'ifPuck'].includes(k)) delete e[k];
     Object.assign(e, o);
   }
   else if (d.cv) { const [i, which, k] = d.cv.split(':'); setCond(+i, which, k, t.value, t); }
@@ -376,7 +384,7 @@ function onClick(ev) {
   else if (d.fxAdd !== undefined) { c.fx = [...(c.fx || []), ['continuous', '']]; }
   else if (d.fxDel !== undefined) c.fx.splice(+d.fxDel, 1);
   else if (d.tok) { insertToken(d.tok); return; }
-  else if (d.efAdd !== undefined) c.effects = [...(c.effects || []), { w: 'C', k: 'add', add: { power: 1 } }];
+  else if (d.efAdd !== undefined) c.effects = [...(c.effects || []), { w: 'C', is: 'gains', add: { power: 1 } }];
   else if (d.efDel !== undefined) c.effects.splice(+d.efDel, 1);
   else if (d.efUp !== undefined) { const i = +d.efUp; [c.effects[i - 1], c.effects[i]] = [c.effects[i], c.effects[i - 1]]; }
   else if (d.cadd) { const [i, which] = d.cadd.split(':'); const keys = which === 'if' ? CONDITION_KEYS : PUCK_CONDITION_KEYS; const e = c.effects[+i]; const k = keys.find(x => !(e[which] || {})[x]); if (!k) return; e[which] = { ...(e[which] || {}), [k]: COND_VALUE[k] === 'bool' ? true : COND_VALUE[k] === 'num' ? 1 : COND_VALUE[k] === 'cond' ? {} : [] }; }
