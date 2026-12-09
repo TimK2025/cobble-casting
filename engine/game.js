@@ -14,7 +14,7 @@ import {
 import { fromChoice, withChoices } from './choices.js';
 import { view } from './view.js';
 import { preview } from './preview.js';
-import { immediateResult, replayedCob, runEffect, verbContext } from './verbs.js';
+import { arrivals, immediateResult, replayedCob, runEffect, verbContext } from './verbs.js';
 
 // the outcomes the play-by-play announces (the others are reported by their own events)
 const ANNOUNCED_OUTCOMES = new Set(['pongDestroyed', 'redirect', 'deflect', 'blockDestroyed', 'both', 'unblockable']);
@@ -91,7 +91,7 @@ export class Game {
         if (e.with && !this.calc(cr, null, PH.PLAY).view.has(e.with)) return;
         const t = this.drawTop(); if (!t) return;
         if (e.place === 'boo') t.faceDown = true;
-        t.playDone = true; cr[e.place].push(t);
+        cr[e.place].push(t);   // the Play step that follows gives it its Play
         yield* this.note({ k: 'myPlace', persona: id, seat: pid, el: e.with || null, place: e.place, card: e.place === 'boo' ? null : t.def.id }, 'info', { t: 'persona', pid });
       } else if (e.kind === 'replace') {
         const hand = this.players[pid].hand;
@@ -113,7 +113,7 @@ export class Game {
       if (!this.calc(cr, null, PH.PLAY).view.has('fire')) return;
       const t = this.drawTop();
       if (!t) return;
-      t.faceDown = true; t.playDone = true; cr.boo.push(t);
+      t.faceDown = true; cr.boo.push(t);
       yield* this.note({ k: 'calida', persona: id, seat: pid }, 'info', { t: 'persona', pid });
     } else if (id === 'lecta') {
       const hand = this.players[pid].hand;
@@ -373,8 +373,8 @@ export class Game {
       for (const c of fromBank) delete c.bankBlind;
     }
     if (!fromHand) this.releasePulled(cardsOf(cr));
-    // test rule (redrawMods): when you finish Cobbling from hand, draw one card per modifier, before On Play
-    // Draw 1: On Cobble, if your Cob is modified, draw 1 — done once the Cob is on the table, before On Play (resolvePlay)
+    // test rule (redrawMods): when you finish Cobbling from hand, draw one card per modifier, before Play
+    // Draw 1: On Cobble, if your Cob is modified, draw 1 — done once the Cob is on the table, before Play (resolvePlay)
     if (fromHand && this.opts.redrawMods === 'hand1' && cr.str.length + cr.enh.length + cr.boo.length > 0) cr.draw1 = pid;
     if (fromHand && this.opts.redrawMods === 'aside') {   // test rule: one card per modifier, up to the tier number, set aside face down unseen
       const n = Math.min(this.opts.redrawCap || 1, cr.str.length + cr.enh.length + cr.boo.length);
@@ -387,7 +387,7 @@ export class Game {
       for (let i = 0; i < n; i++) if (this.draw(pid, 1)) yield { type: 'tick', label: 'deal', pid };
       this.stats.redrawn = (this.stats.redrawn || 0) + n;
     }
-    // these cards are arriving on the table (from hand, a Pull, or Summoning's chosen pile), so their On-Play will occur
+    // these cards are arriving on the table (from hand, a Pull, or Summoning's chosen pile), so their Play will occur
     for (const c of cardsOf(cr)) c.playDone = false;
     cr.owner = pid;
     cr.role = opts.role || (opts.purpose === 'block' ? 'block' : 'pong');
@@ -455,7 +455,7 @@ export class Game {
         if (!cardsOf(cr).includes(next) || next.faceDown || cr.destroyed) break;
         if (e.role && e.role !== cr.role) continue;
         if (e.if) {
-          const other = cr.role === 'block' ? (this.pong && this.pong.cr) : null;   // Against works only while facing (a Block's On-Play)
+          const other = cr.role === 'block' ? (this.pong && this.pong.cr) : null;   // Against works only while facing (a Block's Play)
           let sv, ov = null;
           if (other && other.core) { const r = calcPair(this, other, cr, PH.PLAY); sv = r.b.view; ov = r.p.view; } else sv = calc(this, cr, null, PH.PLAY).view;
           if (!holds(e.if, sv, ov, { card: next, cr })) continue;
@@ -468,7 +468,7 @@ export class Game {
         if (r && r.replaced) return r.replaced;
       }
     }
-    // every card now on this Cob has had its arrival; moving it later (another slot or Cob) never triggers On-Play
+    // every card now on this Cob has had its arrival; moving it later (another slot or Cob) never triggers its Play
     for (const c of cardsOf(cr)) c.playDone = true;
     if (!cr.destroyed && selfDestroyed(this, cr)) {
       cr.destroyed = true;
@@ -900,7 +900,10 @@ export class Game {
     // an Effect written in the verb vocabulary (engine/verbs.js), on the incoming Puck
     if (e.do) {
       if (e.if && !holds(e.if, calc(this, P.cr, null, PH.PLAY).view, null)) return;
-      return yield* runEffect(verbContext(this, P.cr, c, P.cr.owner, 'incoming'), e);
+      const x = verbContext(this, P.cr, c, P.cr.owner, 'incoming');
+      const r = yield* runEffect(x, e);
+      if (arrivals(x)) P.cr = yield* this.resolvePlay(P.cr, handler);   // cards that landed get their Play
+      return r;
     }
     switch (e.k) {
       case 'randomBlock': flags.randomBlock = true; return;
@@ -955,6 +958,7 @@ export class Game {
       const x = verbContext(this, this.block, c, R, 'immediate');
       x.puckPower = () => opp().p.power;
       yield* runEffect(x, e);
+      if (arrivals(x) && this.block && !x.replayed) this.block = yield* this.resolvePlay(this.block, R);   // cards that landed get their Play
       return immediateResult(x);
     }
     switch (e.k) {
@@ -1045,7 +1049,7 @@ export class Game {
       }
     }
     // Destiny's Bond: "When Destroyed by the Collider, Destroys it too" — only in Collide (Collide Effects are handled in collideResult; this is Power vs Power).
-    // Facing Cobs (React → Immediate → Unblockable) have not Collided yet, so an Immediate or On-Play Destruction doesn't count.
+    // Facing Cobs (React → Immediate → Unblockable) have not Collided yet, so an Immediate or Play Destruction doesn't count.
     if (o === 'blockDestroyed' && info.collide && this.block && this.block.core && P.cr && P.cr.core && hasEffect(this, this.block, 'bond', PH.COLLIDE)) {
       yield* this.note({ k: 'bond', src: effSrc(this, this.block, 'bond', PH.COLLIDE), side: 'block' }, 'big'); o = 'both';
     } else if (o === 'pongDestroyed' && info.collide && P.cr && P.cr.core && this.block && this.block.core && hasEffect(this, P.cr, 'bond', PH.COLLIDE)) {

@@ -15,7 +15,7 @@ const EDITOR_KNOWN_FIELDS = ['id', 'name', 'type', 'rarity', 'level', 'release',
 const FLAGS = [['standard', 'Standard pool'], ['training', 'Training'], ['tutorial', 'Tutorial'], ['jumbo', 'Jumbo']];
 const COMP_ICONS = [...ELEMENTS, 'power'];
 const WHEN = { C: 'Always', P: 'Puck only', B: 'Block only', CC: 'Always and at the Collide', BC: 'Block, at the Collide', PC: 'Puck, at the Collide',
-  IN: 'Incoming Puck', IM: 'Immediate (Block)', PL: 'On-Play', OP: 'On-Play, optional', WD: 'When Destroyed',
+  IN: 'Incoming Puck', IM: 'Immediate (Block)', PL: 'Play', OP: 'Play, optional', WD: 'When Destroyed',
   K: 'While Banked', KT: 'Bank trigger', KC: 'Bank Collide', KR: 'When Revealed' };
 // how each condition key takes its value; a key the engine adds later and this list lacks is edited as JSON
 const COND_VALUE = { against: 'els', againstAll: 'els', except: 'els', with: 'els', withAll: 'els', strengthenedWith: 'els', missing: 'els', boosts: 'num',

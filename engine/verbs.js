@@ -12,7 +12,7 @@ const SLOT = { strengthen: 'str', enhance: 'enh', boost: 'boo' };
 
 // the situation an Effect runs in: the game, the Cob and card it belongs to, the player acting, and what earlier
 // steps of its chain produced
-// phase: 'play' (On-Play), 'incoming' (a Puck's Incoming Effects, step 1 of Receiving) or 'immediate' (a Block's, step 4)
+// phase: 'play' (the Play step), 'incoming' (a Puck's Incoming Effects, step 1 of Receiving) or 'immediate' (a Block's, step 4)
 export function verbContext(g, cr, card, pid, phase = 'play') { return { g, cr, card, pid, phase, them: [], it: null, removed: [], replacedSelf: false }; }
 
 function verbRefs(x) {
@@ -55,6 +55,9 @@ export function* runEffect(x, e) {
   if (x.them.length) { x.g.toDiscard(x.them); x.g.releasePulled(x.them); x.them = []; }
   return x.replacedSelf ? 'replaced' : undefined;
 }
+// did the chain bring cards onto the table after the Play step? Then their Play happens (Game.resolvePlay): a Play
+// Effect occurs whenever a card hits the table, subject to its restrictions (Tim, 2026-12-08)
+export const arrivals = x => !!x.arrived;
 // the Cob an Effect's chain left in play after a Replay (the Play step carries on with it), or null
 export const replayedCob = x => x.replayed || null;
 // how a Block's Immediate Effect settles the Receive: an outcome for the Puck (a Replayed Block that ended Destroyed
@@ -132,7 +135,7 @@ export function* runVerb(x, e) {
       for (const t of got) {
         const s = slot || (yield* g.placement(x.pid, t, x.cr));
         if (s === 'boo') t.faceDown = true;
-        if (x.phase !== 'play') t.playDone = true;   // a card Placed after the Play step never has its Play
+        if (x.phase !== 'play') x.arrived = true;   // after the Play step: its Play happens once the chain is done (arrivals)
         x.cr[s].push(t); g.releasePulled([t]); x.it = t;
         if (x.phase === 'play') yield* g.note({ k: 'addedAs', card: x.card.def.id, added: s === 'boo' ? null : t.def.id, slot: s });   // a Boost is face down: no name
       }
@@ -155,7 +158,7 @@ export function* runVerb(x, e) {
       replaceCard(x.cr, old, t); g.toDiscard([old]); x.it = t;
       if (old === x.card) x.replacedSelf = true;
       if (x.phase === 'play') yield* g.note({ k: 'replacedBy', card: old.def.id, by: t.def.id });
-      else { t.playDone = true; yield* g.note({ k: 'puckCoreReplaced', card: x.card.def.id, old: old.def.id, by: t.def.id }); }
+      else { x.arrived = true; yield* g.note({ k: 'puckCoreReplaced', card: x.card.def.id, old: old.def.id, by: t.def.id }); }
       break;
     }
     // a card out of a Cob to the discards: this card, another Modifier (the player picks), all Modifiers, or the

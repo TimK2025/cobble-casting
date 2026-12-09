@@ -115,7 +115,7 @@ export function cobFromAnswer(req, pool, ans) {
 
 // Effects that happen after Cobbling and before the result, which the forecast can't see: they draw, pull, choose or
 // change the Cob. Each one could change the forecast, so preview names it:
-//  - this Cob's Play Effects (On Play, Play), and for a Puck its Incoming Effects (they happen when it arrives);
+//  - this Cob's Play Effects (Play), and for a Puck its Incoming Effects (they happen when it arrives);
 //  - for a Block, Immediate Effects whose result can't be worked out ahead (Gem of Life Stealing, Remove, Staff of the
 //    Arcane) and Death Ward (a Destroyed Block is Replayed), named by forecastOutcome;
 //  - the player's own persona, when it acts On Cobble in this position (and its Element condition is met).

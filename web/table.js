@@ -142,7 +142,7 @@ function slotDiv(c, slot, dx, dy, z, o = {}) {
     ${slot === 'boo' ? cardBack() : cardHTML(c, { rowState: o.rowState, fireIdx: UI.firingFx && UI.firingFx.has(c.uid) && UI.firing && UI.firing.has(c.uid) ? UI.firingFx.get(c.uid) : -1 })}</div>`;
 }
 // Each Effect line on a Cob is bright when it can occur and dim ('off') when it can't right now:
-// wrong position (a Puck line on the Block), its condition isn't met, or its On-Play has already occurred.
+// wrong position (a Puck line on the Block), its condition isn't met, or its Play has already occurred.
 const FX_W = { continuous: ['C'], pong: ['P'], block: ['B'], 'continuous-collide': ['CC'], 'block-collide': ['BC'], 'pong-collide': ['PC'],
   incoming: ['IN'], immediate: ['IM'], play: ['PL'], 'play-optional': ['OP'], 'casting-optional': ['OP'] };
 const FX_ROLE = t => /^(pong|incoming)/.test(t) ? 'pong' : /^(block|immediate)/.test(t) ? 'block' : null;
@@ -216,7 +216,7 @@ export function stackHTML(cr, o = {}) {
   const s = Math.min(stackScale(), fit.w / L.w, fit.h / L.h);
   const drag = !!o.building;
   let inner = '';
-  // On-Play Effects that have already occurred are covered, like a Strengthen's Effects
+  // Play Effects that have already occurred are covered, like a Strengthen's Effects
   const rs = c => o.building ? null : fxRowStates(c, cr);
   if (gs) inner += imaginaryHTML(gs, L.w - IMAG_W - 2, L.coreY + CARD_H / 2);
   for (const it of L.items) inner += slotDiv(it.c, it.slot, it.dx, it.dy, it.z, { drag, rowState: rs(it.c) });
