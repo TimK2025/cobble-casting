@@ -78,7 +78,7 @@ export const SMART = {
     try { if (P && P.cr && P.cr.core) { const r = calc(game, P.cr, null, PH.OPPOSED); power = r.power; unb = r.unblockable; } } catch (e) { /* keep defaults */ }
     let best = null;
     for (const id of req.options) {
-      const v = req.reason === 'wish'
+      const v = req.reason === 'replayFor'
         ? -game.players[id].hand.length                       // pick the helper least able to build me something weak… just the weakest hand
         : SMART.evAgainst(game, me, id, power, unb, SMART.blockSamples(game, me, id)) + game.players[id].coll.length * 0.4;
       if (!best || v > best.v + 1e-9) best = { id, v, ties: [id] };

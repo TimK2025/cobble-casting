@@ -106,9 +106,6 @@ export function eventText(g, e) {
     case 'effectDraw': return `${N(e.card)}: ${P(e.seat)} draws ${e.n} card${s(e.n)}.`;
     case 'pulls': return `${N(e.card)}: pulls ${e.cards.length} ${e.from === 'discard' ? 'discards' : 'deck cards'} (${names(e.cards)}).`;
     case 'swap': return `${N(e.card)}: the Puck and Block swap places!`;
-    case 'summoning': return `Summoning: ${cobText(e.cob)}`;
-    case 'wish': return `Wish: ${P(e.seat)} must build ${P(e.for)}'s Replacement from ${e.n} deck cards.`;
-    case 'wishCob': return `Wish → ${cobText(e.cob)}`;
     case 'newGame': return `New game · ${e.n} players · ${e.deck}-card deck · seed ${e.seed}`;
     case 'firstServer': return `${P(e.seat)} Serves first and takes an extra card.`;
     case 'firstDraw': return 'First player draw: ' + e.cards.map(d => `${P(d.seat)} ${N(d.card)} (${d.base})`).join(', ');
@@ -129,6 +126,8 @@ export function eventText(g, e) {
     case 'timeSkip': return `Time Skip: Step ${stepList(e.steps)} is skipped.`;
     case 'timeSkipWill': return `Time Skip: Steps ${stepList(e.steps)} will be skipped.`;
     case 'silence': return `Step 3 is skipped: ${P(e.seat)} can't React, so they Take the Hit.`;
+    case 'takesCob': return `${N(e.card)}: the Block's ${e.n} card${e.n === 1 ? '' : 's'} become${e.n === 1 ? 's' : ''} ${e.slot === 'boo' ? 'Boosts' : e.slot === 'str' ? 'Strengthens' : 'Enhances'} of the Puck.`;
+    case 'replaysAround': return `${N(e.card)} → ${cobText(e.cob)}`;
     case 'placesOn': return `${N(e.card)} joins the Puck as ${e.slot === 'enh' ? 'an Enhance' : e.slot === 'str' ? 'a Strengthen' : 'a Boost'}.`;
     case 'takesFromPuck': return `${N(e.card)}: takes ${names(e.cards)} from the Puck as ${e.slot === 'str' ? 'Strengthens' : e.slot === 'enh' ? 'Enhances' : 'Boosts'}${e.core ? ' — its Core is gone, so the Puck is Destroyed' : ''}.`;
     case 'lightning': return `Lightning Bolt: ${P(e.seat)} must Block with a random card — ${N(e.card)}.`;
@@ -150,7 +149,6 @@ export function eventText(g, e) {
     case 'momentum': return 'The Puck picks up speed: the top deck card joins it as a Boost.';
     case 'flies': return `The Puck flies to ${aimText(g, e.aim)}.`;
     case 'phoenixFeeds': return 'Phoenix feeds — Boosted with a discard.';
-    case 'spark': return `Spark catches — the Block's ${e.n} card${e.n > 1 ? 's' : ''} become Boosts.`;
     case 'bankRun': return `Run on the Bank: ${P(e.seat)} Takes the Hit and Spends their whole Bank (${e.n}).`;
     case 'hit': return `${P(e.seat)} Takes the Hit (Puck Total Power ${e.power}). The Rally is over!`;
     case 'hitZero': return `${P(e.seat)} Takes the Hit — but the Puck has 0 Power, so the Rally continues with ${P(e.seat)} Serving.`;

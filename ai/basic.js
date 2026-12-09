@@ -4,7 +4,7 @@
 // how good a Block's outcome is, for adding Banked cards to a Block
 import { EFFECTS } from '../cards/index.js';
 import {
-  PH, calc, cardsOf, isBlind, isTrigger, newCreation, rawEffects, selfDestroyed, visibleCards
+  PH, breaksSlots, calc, cardsOf, isBlind, isTrigger, newCreation, rawEffects, selfDestroyed, visibleCards
 } from '../engine/power.js';
 import { ARENA_SEAT, bankCob, bankDecode, hasBankFx, isBankCode } from '../engine/bank.js';
 import { predictOutcome } from '../engine/preview.js';
@@ -24,7 +24,7 @@ export const AI = {
   },
 
   // Blizzard and the like: "Cannot have Modifiers except Boosts"
-  breaksOnlyBoosts(cr) { return (cr.str.length || cr.enh.length) && visibleCards(cr).some(x => (EFFECTS[x.def.id] || []).some(e => e.k === 'onlyBoosts')); },
+  breaksOnlyBoosts(cr) { return breaksSlots(cr); },
   toAnswer(cr) {
     return { core: cr.core.uid, str: cr.str.map(c => c.uid), enh: cr.enh.map(c => c.uid), boo: cr.boo.map(c => c.uid) };
   },
@@ -114,7 +114,7 @@ export const AI = {
     const pool = req.pool;
     const me = req.player;
     const role = req.role || (req.purpose === 'block' ? 'block' : 'pong');
-    if (req.purpose === 'wish') {
+    if (req.purpose === 'replayFor') {
       // building someone else's spell: use every card, make it as weak as possible
       let best = null;
       for (const core of pool) for (const s of ['boo', 'enh', 'str']) {
@@ -237,15 +237,15 @@ export const AI = {
     if (req.purpose === 'playOrder') {
       // build the Cob up first; anything that rebuilds or swaps out the Cob, or makes players discard, goes last:
       // a Replay, Replacing the Core, Removing this card, a Discard
-      const late = ['summoning', 'wish', 'healing'];
+      const late = ['healing'];
       const lateStep = e => e.do === 'replay' || e.do === 'discard' || (e.do === 'replace' && e.what === 'the Core') || (e.do === 'remove' && e.what === 'this card') || (e.then || []).some(lateStep);
       const lateOf = e => e.do ? (lateStep(e) ? 1 : 0) : late.includes(e.k) ? 1 : 0;
       const rank = o => Math.max(...(EFFECTS[o.card.def.id] || []).filter(e => e.w === 'PL' || e.w === 'OP').map(lateOf));
       return req.options.slice().sort((x, y) => rank(x) - rank(y))[0].value;
     }
-    if (req.purpose === 'summoning') {
-      const me = game.players[req.player];
-      if (me.coll.length && Math.max(...me.coll.map(c => c.def.base)) >= 4) return 'coll';
+    if (req.purpose === 'pullFrom') {   // a strong Collected card if there is one, else the deck
+      const me = game.players[req.player], has = v => req.options.some(o => o.value === v);
+      if (me.coll.length && Math.max(...me.coll.map(c => c.def.base)) >= 4 && has('collection')) return 'collection';
       return 'deck';
     }
     if (req.purpose && req.purpose.startsWith('optional:')) return true;

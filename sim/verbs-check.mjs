@@ -60,6 +60,12 @@ const REWRITE = {
   shift: e => ({ is: 'colliderShift', from: e.from, to: e.to }),
   mulStr: e => ({ is: 'strengthenRule', multiply: e.f, els: e.els }),
   noStrElPower: e => ({ is: 'strengthenRule', noElementPower: true }),
+  selfDestruct: e => ({ is: 'destroyed' }),
+  mimic: e => ({ is: 'copies', what: "the Collider's Always Effects" }),
+  orb: e => ({ is: 'gains', add: { matching: 3 }, matching: ['earth', 'air', 'fire', 'water'] }),
+  onlyBoosts: e => ({ is: 'onlySlots', slots: ['boost'] }),
+  wish: e => ({ do: 'pull', who: 'another player', from: 'deck', n: 5, then: [{ do: 'replay', from: 'them', use: 'all' }] }),
+  summoning: e => ({ do: 'pull', from: ['collection', 'deck', 'discards'], n: 1, then: [{ do: 'replay', core: 'them' }] }),
   fairy: e => ({ do: 'remove', what: 'all Modifiers', then: [{ do: 'place', from: 'discards', n: 1, to: 'enhance' }, { do: 'place', from: 'deck', n: 1, to: 'strengthen' }] }),
   boggart: e => ({ do: 'pull', from: 'discards', n: 5, then: [{ do: 'replay', from: 'them' }] }),
   snowball: e => ({ do: 'place', from: 'deck', n: { of: 'boosts' }, to: 'boost' }),
@@ -84,6 +90,8 @@ const REWRITE = {
 // kinds that become more than one Effect
 const SPLIT = {
   fog: e => [{ w: 'before:destroying', role: 'block', instead: true, do: 'deflect' }, { w: 'before:redirecting', role: 'block', instead: true, do: 'deflect' }],
+  battleRage: e => [{ w: 'C', is: 'roleIs', role: 'pong' }, { w: 'C', is: 'refuses', to: 'unblockable' }],
+  spark: e => [{ w: 'after:redirected', role: 'pong', do: 'place', what: 'all cards', from: 'the Collider', to: 'boost' }, { w: 'after:deflected', role: 'pong', do: 'place', what: 'all cards', from: 'the Collider', to: 'boost' }],
   hydra: e => [{ w: 'after:redirected', role: 'pong', do: 'place', from: 'deck', n: 1, to: 'boost' }, { w: 'after:deflected', role: 'pong', do: 'place', from: 'deck', n: 1, to: 'boost' }],
   sword: e => [{ w: e.w, if: { not: { strengthenedWith: ['earth'] } }, do: 'destroy', what: 'this Cob' }, { w: e.w, do: 'remove', what: 'Strengthens', with: ['earth'] }],
 };
@@ -100,11 +108,11 @@ const keep = e => { const o = {}; for (const k of ['w', 'role', 'label', 'if', '
 // plain draw line; compared as who drew how many
 const DRAW_LINES = new Set(['energyDrain', 'staff', 'drawReplace', 'effectDraw']);
 // an outcome's reason may name the card that did it rather than a code (Gem of Life Stealing): compared without it
-const lineOf = (g, l) => l.ev && DRAW_LINES.has(l.ev.k) ? `DRAW ${l.ev.seat} ${l.ev.n}` : l.ev && l.ev.k === 'outcome' ? `OUTCOME ${l.ev.o}` : lineText(g, l);
+const lineOf = (g, l) => l.ev && DRAW_LINES.has(l.ev.k) ? `DRAW ${l.ev.seat} ${l.ev.n}` : l.ev && l.ev.k === 'outcome' ? `OUTCOME ${l.ev.o}` : l.ev && (l.ev.k === 'wishCob' || l.ev.k === 'replacement') ? `REPL ${JSON.stringify(l.ev.cob)}` : lineText(g, l);
 // an Effect's own play-by-play, which a rewrite words in the verbs' lines (one per step) on purpose: left out of the
 // line comparison. What the Effect did is still compared: the table at every request (snap) and at the end.
 const EFFECT_LINES = new Set(['animate', 'potion', 'potionCore', 'raiseDead', 'kraken', 'scroll', 'familiar', 'summonUndead', 'swordFails',
-  'sword', 'lich', 'chest', 'mending', 'phoenix', 'insteadRedirect', 'insteadDeflect', 'deathWard', 'eternalFlame', 'onDestroyAdd', 'hydra', 'placesFrom', 'toHand', 'replaysBlock', 'destroysCollider', 'cobDestroyed', 'cobRemoves', 'cobRemovesCore', 'modsDiscarded', 'boggart', 'snowball', 'timeSkipWill', 'charm', 'removes', 'removesCore', 'wisp', 'gemOfLife', 'placesOn', 'takesFromPuck', 'puckAdded', 'discards', 'collects', 'addedAs', 'replacedBy', 'pulls', 'reveals', 'modsToBoosts']);
+  'sword', 'lich', 'chest', 'mending', 'phoenix', 'insteadRedirect', 'insteadDeflect', 'deathWard', 'eternalFlame', 'onDestroyAdd', 'hydra', 'placesFrom', 'toHand', 'replaysBlock', 'destroysCollider', 'cobDestroyed', 'cobRemoves', 'cobRemovesCore', 'spark', 'takesCob', 'summoning', 'replaysAround', 'wish', 'modsDiscarded', 'boggart', 'snowball', 'timeSkipWill', 'charm', 'removes', 'removesCore', 'wisp', 'gemOfLife', 'placesOn', 'takesFromPuck', 'puckAdded', 'discards', 'collects', 'addedAs', 'replacedBy', 'pulls', 'reveals', 'modsToBoosts']);
 const ids = cs => cs.map(c => c.uid).join('.');
 const cobIds = cr => cr && cr.core ? [cr.core.uid, ids(cr.str), ids(cr.enh), ids(cr.boo), cr.destroyed ? 'X' : ''].join('/') : '-';
 const snap = g => [g.deck.length, g.discard.length, g.players.map(p => ids(p.hand.slice().sort((a, b) => a.uid - b.uid)) + ':' + ids(p.coll)).join(';'), cobIds(g.pong && g.pong.cr), cobIds(g.block)].join('|');
@@ -126,7 +134,7 @@ function play(su, seed) {
   const players = Array.from({ length: su.n }, (_, i) => ({ name: 'P' + i, ai: true, persona: 'random' }));
   const g = new Game({ ...BASE, deckMode: su.deckMode, players, seed });
   const it = g.run(); let r = it.next(); const reqs = [];
-  try { while (!r.done) { const q = r.value; if (q.type === 'over') break; if (q.type !== 'tick') reqs.push(q.type + ':' + (q.purpose || '').replace(/^optional:.*/, 'optional') + ' ' + snap(g)); r = q.type === 'tick' ? it.next() : it.next(AI.answer(g, q)); } }
+  try { while (!r.done) { const q = r.value; if (q.type === 'over') break; if (q.type !== 'tick') reqs.push(q.type + ':' + ({ wish: 'replayFor', summoning: 'pullFrom' }[q.purpose] || q.purpose || '').replace(/^optional:.*/, 'optional') + ' ' + snap(g)); r = q.type === 'tick' ? it.next() : it.next(AI.answer(g, q)); } }
   catch (e) { return { err: e.stack.split('\n').slice(0, 3).join(' ') }; }
   return { lines: g.log.filter(l => !(l.ev && EFFECT_LINES.has(l.ev.k))).map(l => lineOf(g, l)), reqs, end: JSON.stringify([g.winners, g.players.map(p => [p.hand.length, p.coll.length])]), used: g.log.some(l => l.ev && (l.ev.k === 'addedAs' || l.ev.k === 'replacedBy')), kinds: g.log.filter(l => l.ev && EFFECT_LINES.has(l.ev.k)).map(l => l.ev.k) };
 }

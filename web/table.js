@@ -926,7 +926,7 @@ function renderDecide() {
   const who = esc(g.pname(req.player));
   const purposeText = {
     pong: 'Cobble a Cob as the Puck', block: 'React: Cobble a Block, or Take the Hit', replace: 'Play a Replacement',
-    wish: `Wish: build ${esc(g.pname(req.forPlayer ?? req.player))}'s Replacement from all of these cards`, modifiers: 'Summoning: add Modifiers from your hand (optional)',
+replayFor: `Build ${esc(g.pname(req.forPlayer ?? req.player))}'s Replacement from all of these cards`, modifiers: 'Add Modifiers from your hand (optional)',
   };
   if (req.type === 'construct') {
     const limits = req.exact ? ` — use exactly ${req.exact}` : req.mustAll ? ' — use every card' : '';
@@ -961,7 +961,7 @@ function renderDecide() {
 // ----- the workbench: build the Cob right in the play spot, as a real stack -----
 function buildPanelHTML(req, role) {
   const g = UI.game;
-  const forWhom = req.purpose === 'wish' ? g.pname(req.forPlayer ?? req.player) : g.pname(req.player);
+  const forWhom = req.purpose === 'replayFor' ? g.pname(req.forPlayer ?? req.player) : g.pname(req.player);
   const info = constructInfo(req);
   const good = { pongDestroyed: 'good', redirect: 'good', deflect: 'ok', both: 'ok', blockDestroyed: 'bad' }[info.outcome] || '';
   return `<div class="crea ${role} building">${auraHTML(info.els)}
@@ -1271,7 +1271,7 @@ function renderHandCards() {
   const p = g.players[viewer];
   let cards = p.hand, mode = 'view', title = p.name === 'You' ? 'Your hand' : `${p.name}'s hand`;
   if (req && req.player === viewer) {
-    if (req.type === 'construct') { mode = 'build'; cards = poolFor(req); if (!req.fromHand) title = req.purpose === 'wish' ? 'Cards for the Wish' : 'Pulled cards'; }
+    if (req.type === 'construct') { mode = 'build'; cards = poolFor(req); if (!req.fromHand) title = req.purpose === 'replayFor' ? `Cards for ${esc(g.pname(req.forPlayer ?? req.player))}` : 'Pulled cards'; }
     if (req.type === 'cards') { mode = 'pick'; cards = req.cards; title = 'Choose from'; }
   }
   $('#handTitle').textContent = title;

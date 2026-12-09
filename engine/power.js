@@ -80,10 +80,11 @@ function isActive(e, role, phase) {
   // Role: in the Bank only Bank-marked lines work; Bank lines work nowhere else (unmarked = Puck or Block)
   if (role === 'bank') return e.w === 'K' || e.w === 'KT' || (e.w === 'KC' && phase >= PH.COLLIDE);
   let w = e.w;
-  if (e.br) {
-    if (role !== 'pong') return false;
-    if (w === 'C' || w === 'B') w = 'P';
-    if (w === 'CC' || w === 'BC') w = 'PC';
+  if (e.roleIs) {   // Role is: the Effect counts only in that Role
+    if (role !== e.roleIs) return false;
+    const R = e.roleIs === 'pong' ? 'P' : 'B';
+    if (w === 'C' || w === 'B' || w === 'P') w = R;
+    if (w === 'CC' || w === 'BC' || w === 'PC') w = R + 'C';
   }
   switch (w) {
     case 'C': return true;
@@ -94,7 +95,7 @@ function isActive(e, role, phase) {
     case 'PC': return role === 'pong' && phase >= PH.COLLIDE;
     default: {   // a trigger ('before:<event>', 'after:<event>'): works in its Role (with Battle Rage, only in a Puck)
       if (!isTrigger(e)) return false;
-      const need = e.br ? 'pong' : e.role;
+      const need = e.roleIs || e.role;
       return !need || need === role;
     }
   }
@@ -112,11 +113,14 @@ export const isBond = e => e.w === 'after:destroyed' && e.by === 'the Collider';
 export const bondCard = (game, cr) => { const [t] = triggersOf(game, cr, 'after:destroyed', isBond); return t ? t.src.def.id : null; };
 export function rawEffects(cr, oppV) {
   const vis = visibleCards(cr);
-  const br = vis.some(c => effectDefOf(c, oppV).id === 'Battle Rage');
+  // "Role is": a card whose Effects say the Cob's other cards' Effects count as Puck (Battle Rage) or Block Effects
+  const roleOf = def => { const e = (EFFECTS[def.id] || []).find(x => x.is === 'roleIs'); return e ? e.role : null; };
+  let forced = null, forcer = null;
+  for (const c of vis) { const def = effectDefOf(c, oppV), r = roleOf(def); if (r) { forced = r; forcer = def.id; break; } }
   const out = [];
   for (const c of vis) {
     const def = effectDefOf(c, oppV);
-    for (const e of (EFFECTS[def.id] || [])) out.push({ ...e, src: c, br: br && def.id !== 'Battle Rage' });
+    for (const e of (EFFECTS[def.id] || [])) out.push({ ...e, src: c, roleIs: forced && def.id !== forcer ? forced : null });
   }
   return out;
 }
@@ -130,9 +134,11 @@ export function gainsNothing(e, view, oppV) {
 }
 export function activeEffects(cr, phase, oppV) {
   let list = rawEffects(cr, oppV).filter(e => isActive(e, cr.role, phase));
-  if (phase >= PH.COLLIDE && oppV && list.some(e => e.k === 'mimic')) {
-    const borrowed = rawEffects(oppV.cr, null).filter(e => e.w === 'C' && e.k !== 'mimic')
-      .map(e => ({ ...e, br: false, borrowed: true }));
+  // Copies (Mimic): at the Collide, the Collider's Always Effects count as this Cob's too
+  const copies = e => e.is === 'copies' && e.what === "the Collider's Always Effects";
+  if (phase >= PH.COLLIDE && oppV && list.some(copies)) {
+    const borrowed = rawEffects(oppV.cr, null).filter(e => e.w === 'C' && !copies(e))
+      .map(e => ({ ...e, roleIs: null, borrowed: true }));
     list = list.concat(borrowed);
   }
   return list;
@@ -215,7 +221,7 @@ function calcCob(game, cr, oppV, phase) {
       throw new Error(`the Number reference ${name} isn't readable in a Cob's Power yet`);
     };
     for (const e of effs) {
-      if (e.is !== 'gains' || !ok(e)) continue;
+      if (e.is !== 'gains' || e.matching || !ok(e)) continue;
       let gained = 0; const gains = {};
       const bt = game && game.opts && game.opts.boostTarget;
       const perBoost = Object.values(e.add).some(v => isNumber(v) && v.of === 'boosts');
@@ -233,9 +239,12 @@ function calcCob(game, cr, oppV, phase) {
       if (gained) parts.push({ name: e.src.def.name, id: e.src.def.id, amt: gained, gains });
     }
     for (const e of effs) {
-      if (e.k === 'orb' && ok(e)) {
-        const present = CLASSIC4.filter(el => els[el] > 0);
-        if (present.length === 1) { els[present[0]] += 3; parts.push({ name: e.src.def.name, id: e.src.def.id, amt: 3, gains: { [present[0]]: 3 } }); }
+      // a gain to the matching Element (Orb of Elemental Control): the one of `matching` this Cob has after its other
+      // gains, if it has exactly one
+      if (e.is === 'gains' && e.matching && ok(e)) {
+        const list = e.matching, n = numberOf(e.add.matching, refs);
+        const present = list.filter(el => els[el] > 0);
+        if (present.length === 1) { els[present[0]] += n; parts.push({ name: e.src.def.name, id: e.src.def.id, amt: n, gains: { [present[0]]: n } }); }
       }
       if (e.k === 'magicMirror' && ok(e)) {
         if (view.boosts >= 1) for (const el of CLASSIC4) els[el] += 1;
@@ -275,7 +284,7 @@ function calcCob(game, cr, oppV, phase) {
   return {
     els, power, view, effs, inh, parts,
     structure: ELEMENTS.reduce((a, el) => a + (inh[el] || 0), 0) + (inh.power || 0),
-    unblockable: !effs.some(e => e.k === 'battleRage') && effs.some(e => e.is === 'unblockable' && ok(e)),
+    unblockable: !effs.some(e => e.is === 'refuses' && e.to === 'unblockable' && ok(e)) && effs.some(e => e.is === 'unblockable' && ok(e)),
     immovable: effs.some(e => e.is === 'immovable'),
     unstoppable: effs.some(e => e.is === 'unstoppable'),
     parry: effs.some(e => (e.w === 'before:destroyed' && e.during === 'pvp' && e.instead && e.do === 'deflect') && ok(e)),
@@ -317,7 +326,7 @@ export function calcPair(game, pong, block, phase) {
 export function selfDestroyed(game, cr) {
   if (!cr.core) return true;
   const r = calc(game, cr, null, PH.PLAY);
-  return r.effs.some(e => (e.k === 'selfDestruct' && holds(e.if, r.view, null)) ||
+  return r.effs.some(e => (e.is === 'destroyed' && holds(e.if, r.view, null)) ||
     (e.is === 'destroyedBy' && e.el && r.view.has(e.el)));
 }
 
@@ -342,7 +351,7 @@ export function collideResult(game, pong, block) {
         if (who === 'pong') pd = pByC = true; else bd = bByC = true;
         notes.push({ k: 'collide', act: 'destroyed', card, side: who });
       }
-      if (e.k === 'selfDestruct' && holds(e.if, me.view, op.view)) {
+      if (e.is === 'destroyed' && holds(e.if, me.view, op.view)) {
         if (who === 'pong') pd = true; else bd = true;
         notes.push({ k: 'collide', act: 'self', card, side: who });
       }
@@ -404,10 +413,19 @@ function bankBuffs(game, cr) {
   return out;
 }
 // a Block's Immediate Effects that will happen (Battle Rage turns them all Puck-only)
+// the Role a Cob's Effects are held to ("Role is", Battle Rage), or null
+export const forcedRole = cr => { const e = rawEffects(cr, null).find(x => x.roleIs); return e ? e.roleIs : null; };
+// the Modifier slots a Cob may use ("only Boosts": Blizzard), or null for any
+export function allowedSlots(cr) {
+  for (const c of visibleCards(cr)) for (const e of (EFFECTS[c.def.id] || [])) {
+    if (e.is === 'onlySlots') return e.slots.map(x => ({ strengthen: 'str', enhance: 'enh', boost: 'boo' })[x]);
+  }
+  return null;
+}
+export const breaksSlots = cr => { const a = allowedSlots(cr); return !!a && ['str', 'enh', 'boo'].some(s => cr[s].length && !a.includes(s)); };
 export function activeImmediates(block) {
   const out = [];
-  const br = visibleCards(block).some(c => c.def.id === 'Battle Rage');
-  if (br) return out; // all effects become Puck-only
+  if (forcedRole(block) === 'pong') return out;   // Role is Puck (Battle Rage): no Block Effects
   for (const c of visibleCards(block)) for (const e of (EFFECTS[c.def.id] || [])) if (e.w === 'IM') out.push([c, e]);
   return out;
 }

@@ -4,20 +4,20 @@
 // Being built in stages (the Effect kinds audit, 2026-12-08). So far: draw, pull, place, replace, reveal, replay, destroy,
 // redirect, deflect, discard, remove, collect, Numbers.
 import { TURNINGS } from '../cards/index.js';
-import { cardsOf, compOf, removeFromCreation, replaceCard } from './power.js';
+import { cardsOf, compOf, newCreation, removeFromCreation, replaceCard } from './power.js';
 import { numberOf } from './numbers.js';
 
 export const VERBS = ['draw', 'pull', 'place', 'replace', 'reveal', 'replay', 'destroy', 'redirect', 'deflect', 'discard', 'remove', 'collect', 'skip', 'cobble'];
 // the qualities (`is`): what a Cob is or has while the card shows, worked out with its Power (engine/power.js)
 export const QUALITIES = ['gains', 'totalPower', 'unblockable', 'firstStrike', 'immovable', 'unstoppable', 'refuses', 'destroyedBy',
-  'colliderGains', 'colliderLoses', 'colliderShift', 'strengthenRule'];
+  'colliderGains', 'colliderLoses', 'colliderShift', 'strengthenRule', 'destroyed', 'roleIs', 'copies', 'onlySlots'];
 // the moments a trigger can name (w): before one may cancel it (instead: true); after can't
 export const TRIGGERS = ['before:destroyed', 'before:destroying', 'before:redirecting', 'after:destroyed', 'after:destroying',
   'after:redirected', 'after:deflected'];
 // a name for what an Effect does, for matching Effects by kind of thing (a Rink's leanings): its verb (with what it
 // names, e.g. 'destroy the Collider'), its quality, or an engine kind not yet moved
 // a trigger's name leads with its moment ('after:destroying: place'), so it never passes for the plain verb
-const plainName = e => e.do ? (e.what ? `${e.do} ${e.what}` : e.do) : e.is || e.k;
+const plainName = e => e.do ? (e.what ? `${e.do} ${e.what}` : e.do) : e.is === 'refuses' ? `refuses ${e.to}` : e.is || e.k;
 export const effectName = e => TRIGGERS.includes(e.w) ? `${e.w}${e.during ? ' ' + e.during : ''}: ${plainName(e)}` : plainName(e);
 const SLOT = { strengthen: 'str', enhance: 'enh', boost: 'boo' };
 
@@ -108,6 +108,20 @@ export function* runVerb(x, e) {
       break;
     }
     case 'pull': {
+      // who: 'another player' (of this player's choice) pulls, and later steps (a Replay) are theirs to do
+      if (e.who === 'another player') x.actor = yield* g.chooseTarget(x.pid, 'replayFor');
+      // from a list: the player picks the pile (the Collection: they pick the card)
+      if (Array.isArray(e.from)) {
+        const me = g.players[x.pid], LABEL = { collection: 'One of my Collected cards', deck: 'A deck card', discards: 'A discard' };
+        const opts = e.from.filter(f => f !== 'collection' || me.coll.length).map(f => ({ label: LABEL[f], value: f }));
+        const src = yield* g.choose(x.pid, `${x.card.def.name}: pull from…`, opts, 'pullFrom');
+        let t;
+        if (src === 'collection') { [t] = yield* g.chooseCards(x.pid, me.coll, `${x.card.def.name}: choose a Collected card`, 1, 'strong'); me.coll.splice(me.coll.indexOf(t), 1); }
+        else [t] = g.pull(1, src === 'discards' ? 'discard' : 'deck');
+        if (!t) return;
+        x.them = x.them.concat([t]);
+        break;
+      }
       x.them = x.them.concat(g.pull(count(x, e.n), e.from === 'discards' ? 'discard' : 'deck'));   // a second Pull adds to them
       if (!x.them.length) return;   // nothing to use: the chain ends here
       x.pulledFrom = e.from === 'discards' ? 'discard' : 'deck';   // a Pull shows no one; chain a Reveal to show them
@@ -117,10 +131,27 @@ export function* runVerb(x, e) {
       if (x.phase === 'trigger') {   // a Block's "when Destroyed … Replay": its Receive starts over (Game.resolveOutcome)
         x.replayed = 'receive'; yield* g.note({ k: 'replaysBlock', card: x.card.def.id, seat: x.pid }); break;
       }
+      if (e.core === 'them') {   // a new Cob around the pulled card, with Modifiers from the hand if the player wants (Summoning)
+        const [t] = x.them, cr = x.cr, me = g.players[x.pid];
+        x.them = []; g.releasePulled([t]);
+        g.discardCreation(cr);
+        const nc = newCreation(t, cr.role, cr.owner);
+        if (g.pong && g.pong.cr === cr) g.pong.cr = nc;
+        if (g.block === cr) g.block = nc;
+        if (me.hand.length) {
+          const extra = yield* g.construct(x.pid, { purpose: 'modifiers', fixedCore: t, role: cr.role, allowHit: true });
+          if (extra) { nc.str = extra.str; nc.enh = extra.enh; nc.boo = extra.boo; }
+        }
+        yield* g.note({ k: 'replaysAround', card: x.card.def.id, cob: g.cobOf(nc) });
+        x.cr = x.replayed = yield* g.resolvePlay(nc, cr.owner);
+        break;
+      }
       const opts = {};
-      if (e.from === 'them') { opts.pool = x.them; if (e.use === 'any' || e.use == null) opts.min = 1; else opts.exact = Math.min(count(x, e.use), x.them.length); }
+      if (e.from === 'them') { opts.pool = x.them; if (e.use === 'all') opts.mustAll = true; else if (e.use === 'any' || e.use == null) opts.min = 1; else opts.exact = Math.min(count(x, e.use), x.them.length); }
+      const builder = x.actor != null ? x.actor : x.pid;
+      if (builder !== x.pid) { opts.purpose = 'replayFor'; opts.forPlayer = x.pid; }
       if (x.phase === 'immediate') opts.purpose = 'block';
-      x.cr = yield* g.replacement(x.cr, x.pid, opts, x.card.def.id);
+      x.cr = yield* g.replacement(x.cr, builder, opts, x.card.def.id);
       if (x.phase === 'immediate') g.block = x.cr;
       x.replayed = x.cr; x.them = [];
       break;
@@ -161,6 +192,15 @@ export function* runVerb(x, e) {
       // the cards are taken first, then placed one by one (as at the table: lift them off the pile, then lay them).
       // From them: n of them (all, if n is left out) that carry the Elements named in `with`, if it is given
       let got;
+      if (e.from === 'the Collider' && e.what === 'all cards') {   // the whole facing Cob joins this one (Spark): it is gone
+        const src = x.cr === g.block ? g.pong && g.pong.cr : g.block;
+        const cs = src ? cardsOf(src) : [];   // a Block that lost its Core still has its cards
+        if (!cs.length) break;
+        for (const t of cs) { if (slot === 'boo') t.faceDown = true; x.cr[slot].push(t); }
+        if (src === g.block) g.block = null; else g.pong.cr = null;
+        yield* g.note({ k: 'takesCob', card: x.card.def.id, n: cs.length, slot });
+        break;
+      }
       if (e.from === 'the Puck') {   // a Block's Immediate: the Puck's Core, or its showing cards with the Elements
         const P = thePuck(x);
         got = e.what === 'the Core' ? (P.core ? [P.core] : []) : showingWith(P, e.with);

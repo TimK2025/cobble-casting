@@ -26,7 +26,7 @@ export const CAMP_RINKS = [
     opp: [{ id: 'vessa', name: 'Vessa', persona: 'vessa' }, { id: 'orrin', name: 'Orrin', persona: 'orrin' }] },
   { id: 'harbor', name: 'Harbor Hall', tier: 'House', rink: 'house', clock: 30, deck: 'standard', ai: 'clever', need: 2,
     blurb: 'The docks of the port town: sea, ice and cargo. Four seats and a 30-second clock.', lean: 'Water and Cold — strong Blocks, Parry, the sea turning to ice. Break the walls.',
-    pool: { id: 'harbor', base: 'standard', els: ['water', 'cold'], kinds: ['before:destroyed pvp: deflect', 'refuses', 'after:destroying: place', 'colliderShift'], weight: 3 },
+    pool: { id: 'harbor', base: 'standard', els: ['water', 'cold'], kinds: ['before:destroyed pvp: deflect', 'refuses destroy', 'after:destroying: place', 'colliderShift'], weight: 3 },
     opp: [{ id: 'dace', name: 'Dace', persona: 'dace' }, { id: 'marrow', name: 'Marrow', persona: 'marrow' }, { id: 'ilse', name: 'Ilse', persona: 'ilse' }] },
   { id: 'city', name: 'The City Rink', tier: 'Pro', rink: 'pro', clock: 30, deck: 'standard', ai: 'clever', need: 3,
     blurb: 'Neutral, city-owned, inside the circle. Pro help (cards only), a 30-second clock, and the city\'s best Cobblers across the table.', lean: 'No lean — the widest mix. Unconditional Unblockable, Destroys, Redirect and Deflect only at Legendary.',

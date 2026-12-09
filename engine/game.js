@@ -4,7 +4,7 @@ import { PERSONAS, PERSONA_IDS, tutorialStages } from './personas.js';
 import { holds, puckHolds } from './conditions.js';
 import {
   PH, activeEffects, activeImmediates, calc, calcPair, cardsOf, collideResult, compOf,
-  bondCard, isBlind, isBond, mulberry32, newCreation, powerVsPower, removeFromCreation,
+  bondCard, breaksSlots, isBlind, isBond, mulberry32, newCreation, powerVsPower, removeFromCreation,
   replaceCard, selfDestroyed, setMonoTraining, triggersOf, visibleCards
 } from './power.js';
 import {
@@ -341,7 +341,7 @@ export class Game {
   }
 
   // -- construction: build a Cob from a pool of cards
-  // opts: purpose ('pong'|'block'|'replace'|'wish'), pool (array, default hand),
+  // opts: purpose ('pong'|'block'|'replace'|'replayFor'|'modifiers'), pool (array, default hand),
   //       allowHit, exact, min, mustAll, fixedCore, role
   pickUpAside(pid) { const p = this.players[pid]; if (p.aside && p.aside.length) { p.hand.push(...p.aside); p.aside = []; } }
   *construct(pid, opts) {
@@ -422,7 +422,7 @@ export class Game {
     if (this.opts.maxMods != null && !opts.mustAll && !opts.exact && nHand - (opts.fixedCore ? 0 : 1) > this.opts.maxMods) return 'too-many-modifiers';
     const cr = newCreation(core);
     [cr.str, cr.enh, cr.boo] = lists;
-    if (visibleCards(cr).some(c => (EFFECTS[c.def.id] || []).some(e => e.k === 'onlyBoosts')) && (cr.str.length || cr.enh.length)) return 'only-boosts';
+    if (breaksSlots(cr)) return 'only-boosts';   // a card allows only some Modifier slots (Blizzard: only Boosts)
     return cr;
   }
   buildFromAnswer(ans, pool, opts) {
@@ -506,7 +506,7 @@ export class Game {
     if (this.pong && this.pong.cr === null) this.pong.cr = nc;
     if (role === 'block') this.block = nc;
     yield* this.note({ k: 'replacement', src: why, cob: this.cobOf(nc) }, 'info', { t: 'cast', role, core: nc.core && nc.core.uid });
-    if (nc.cobbled) { delete nc.cobbled; yield* this.personaHooks(pid, 'cobble', { cr: nc, role }); }
+    if (nc.cobbled) { delete nc.cobbled; if (opts.forPlayer == null) yield* this.personaHooks(pid, 'cobble', { cr: nc, role }); }   // built for another player: no one's Cobble ability
     return yield* this.resolvePlay(nc, nc.owner);
   }
 
@@ -540,46 +540,6 @@ export class Game {
       case 'mirrorSwap': {
         if (cr.role === 'block') { this.swapPending = true; yield* this.note({ k: 'swap', card: c.def.id }, 'big'); }
         return;
-      }
-      case 'summoning': {
-        const me = this.players[pid];
-        const opts = [{ label: 'A deck card', value: 'deck' }, { label: 'A discard', value: 'discard' }];
-        if (me.coll.length) opts.unshift({ label: 'One of my Collected cards', value: 'coll' });
-        const src = yield* this.choose(pid, 'Summoning: Replace this Spell with…', opts, 'summoning');
-        let t;
-        if (src === 'coll') {
-          [t] = yield* this.chooseCards(pid, me.coll, 'Summoning: choose a Collected card', 1, 'strong');
-          me.coll.splice(me.coll.indexOf(t), 1);
-        } else t = this.takeFrom(src);
-        if (!t) return;
-        this.discardCreation(cr);
-        const nc = newCreation(t, cr.role, cr.owner);
-        if (this.pong && this.pong.cr === cr) this.pong.cr = nc;
-        if (this.block === cr) this.block = nc;
-        if (me.hand.length) {
-          const extra = yield* this.construct(pid, { purpose: 'modifiers', fixedCore: t, role: cr.role, allowHit: true });
-          if (extra) { nc.str = extra.str; nc.enh = extra.enh; nc.boo = extra.boo; }
-        }
-        yield* this.note({ k: 'summoning', cob: this.cobOf(nc) });
-        return { replaced: yield* this.resolvePlay(nc, cr.owner) };
-      }
-      case 'wish': {
-        const helper = yield* this.chooseTarget(pid, 'wish');
-        const got = this.pull(5, 'deck');
-        if (!got.length) return;
-        yield* this.note({ k: 'wish', seat: helper, for: pid, n: got.length });
-        const role = cr.role;
-        this.discardCreation(cr);
-        if (this.pong && this.pong.cr === cr) this.pong.cr = null;
-        if (this.block === cr) this.block = null;
-        let nc = yield* this.construct(helper, { pool: got, mustAll: true, purpose: 'wish', role, forPlayer: pid });
-        if (!nc) nc = newCreation(got.shift(), role);
-        this.discardPulled();
-        nc.owner = pid; nc.role = role;
-        if (this.pong && this.pong.cr === null) this.pong.cr = nc;
-        if (role === 'block') this.block = nc;
-        yield* this.note({ k: 'wishCob', cob: this.cobOf(nc) });
-        return { replaced: yield* this.resolvePlay(nc, pid) };
       }
     }
   }
@@ -1057,10 +1017,6 @@ export class Game {
     const effs = activeEffects(P.cr, PH.PVP, null);
     for (const e of effs) {
       if (e.k === 'phoenixBoost') { const t = this.takeDiscard(); if (t) { P.cr.boo.push(t); yield* this.note({ k: 'phoenixFeeds' }); } }
-      if (e.k === 'spark' && this.block) {
-        const bc = cardsOf(this.block); P.cr.boo.push(...bc); this.block = null;
-        yield* this.note({ k: 'spark', n: bc.length });
-      }
     }
   }
 
