@@ -524,24 +524,7 @@ export class Game {
       yield* this.note({ k: 'spend', card: c.def.id, seat: pid, n: cs.length }, 'info');
       return;
     }
-    const nm = c.def.name;
-    switch (e.k) {
-      case 'healing': {
-        const n = this.drawTo(pid, 5);
-        yield* this.note({ k: 'effectDraw', card: c.def.id, seat: pid, n });
-        const hand = this.players[pid].hand;
-        if (!hand.length) return;
-        const [pick] = yield* this.chooseCards(pid, hand, `${nm}: choose a held card to Replace ${nm}`, 1, 'strong');
-        hand.splice(hand.indexOf(pick), 1);
-        replaceCard(cr, c, pick); this.toDiscard([c]);
-        yield* this.note({ k: 'replacedBy', card: c.def.id, by: pick.def.id });
-        return;
-      }
-      case 'mirrorSwap': {
-        if (cr.role === 'block') { this.swapPending = true; yield* this.note({ k: 'swap', card: c.def.id }, 'big'); }
-        return;
-      }
-    }
+    throw new Error(`${c.def.name}: a Play Effect needs a verb (do)`);
   }
 
   // -- the flow
@@ -721,7 +704,7 @@ export class Game {
       this.pong.bankCob = null; this.pong.bankOwner = null;
     }
     const P = this.pong, R = P.to;
-    this.block = null; this.swapPending = false;
+    this.block = null;
     this.receives++; this.stats.receives++;
     const sig = this.signature();
     if (this.seen.has(sig)) {
@@ -804,12 +787,6 @@ export class Game {
     if (!flags.randomBlock) yield* this.personaHooks(R, 'cobble', { cr: block, role: 'block' });
     block = yield* this.resolvePlay(block, R);
     this.block = block;
-    if (this.swapPending) {
-      const old = P.cr;
-      P.cr = this.block; P.cr.role = 'pong';
-      this.block = old; old.role = 'block';
-      this.swapPending = false;
-    }
     if (!this.block || this.block.destroyed || !this.block.core) {
       return yield* this.outcome('blockDestroyed', { why: { code: 'blockSelf' }, self: true });
     }

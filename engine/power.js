@@ -3,7 +3,7 @@
 // The game runs as a generator: it yields requests (decisions a player must
 // make) and receives the answers. The UI answers for humans, AI.answer for bots.
 // ---------------------------------------------------------------------------
-import { CARD_DATA, CLASSIC4, EFFECTS, ELEMENTS } from '../cards/index.js';
+import { CARD_DATA, EFFECTS, ELEMENTS } from '../cards/index.js';
 import { holds, isIfBoosted } from './conditions.js';
 import { isNumber, numberOf } from './numbers.js';
 import { PERSONAS } from './personas.js';
@@ -55,11 +55,13 @@ export function replaceCard(cr, oldC, newC) {
 }
 
 // ----- power calculation ----------------------------------------------------
+// a card that copies the facing Core, Effects and all ("copies", what: the Collider's Core: Clone)
+const isCopyOfCore = card => (EFFECTS[card.def.id] || []).some(e => e.is === 'copies' && e.what === "the Collider's Core");
 export function compOf(card, oppV) {
   if (card.faceDown) return [];
-  if (card.def.id === 'Clone') {
+  if (isCopyOfCore(card)) {   // a copy of the facing Core (Clone)
     const oc = oppV && oppV.cr && oppV.cr.core;
-    if (oc && !oc.faceDown && oc.def.id !== 'Clone') return oc.def.comp;
+    if (oc && !oc.faceDown && !isCopyOfCore(oc)) return oc.def.comp;
     return [];
   }
   return card.def.comp;
@@ -70,9 +72,9 @@ function countComp(list) {
   return o;
 }
 function effectDefOf(card, oppV) {
-  if (card.def.id === 'Clone') {
+  if (isCopyOfCore(card)) {   // a copy of the facing Core (Clone)
     const oc = oppV && oppV.cr && oppV.cr.core;
-    if (oc && !oc.faceDown && oc.def.id !== 'Clone') return oc.def;
+    if (oc && !oc.faceDown && !isCopyOfCore(oc)) return oc.def;
   }
   return card.def;
 }
@@ -169,24 +171,16 @@ function calcCob(game, cr, oppV, phase) {
   let els, power, inh, parts = [];
   for (let iter = 0; iter < 6; iter++) {
     const ok = e => holds(e.if, view, oppV);
-    const strF = {}, inhF = {};
-    let enhF = 0, inferno = false;
+    const strF = {};
+    let enhF = 0;
     for (const e of effs) {
       if (!ok(e)) continue;
       const list = e.els === 'all' ? ELEMENTS : e.els;
       if (e.is === 'strengthenRule' && e.multiply) for (const el of list) strF[el] = (strF[el] || 1) * e.multiply;
-      if (e.k === 'mulInh') for (const el of list) inhF[el] = (inhF[el] || 1) * e.f;
-      if (e.k === 'enhEls') enhF += e.f;
-      if (e.k === 'inferno') inferno = true;
     }
     inh = {};
-    for (const el of ELEMENTS) inh[el] = ((coreEls[el] || 0) + (strEls[el] || 0) * (strF[el] || 1)) * (inhF[el] || 1);
+    for (const el of ELEMENTS) inh[el] = ((coreEls[el] || 0) + (strEls[el] || 0) * (strF[el] || 1));
     inh.power = (coreEls.power || 0) + (strEls.power || 0);
-    if (inferno) {
-      const tot = ELEMENTS.reduce((a, el) => a + inh[el], 0);
-      for (const el of ELEMENTS) inh[el] = 0;
-      inh.fire = tot * 2;
-    }
     els = { ...inh };
     const ec = game && game.opts && game.opts.enhCount;   // test: Enhances count their icons — 'els' (Elements) or 'all' (Elements + Raw Power)
     if (ec) enhF += 1;
@@ -202,7 +196,6 @@ function calcCob(game, cr, oppV, phase) {
     let addPower = 0;
     parts = [];
     for (const e of effs) {
-      if (['mulInh', 'enhEls', 'inferno'].includes(e.k) && ok(e)) parts.push({ name: e.src.def.name, id: e.src.def.id, note: e.k === 'inferno' ? 'Elements become Fire ×2' : e.k === 'enhEls' ? 'Enhance Elements ×' + e.f : (e.els === 'all' ? 'Elements' : e.els.join('/')) + ' ×' + e.f });
       if (e.is === 'strengthenRule' && e.multiply && ok(e)) parts.push({ name: e.src.def.name, id: e.src.def.id, note: 'Strengthen ' + (e.els === 'all' ? 'Elements' : e.els.join('/')) + ' ×' + e.multiply });
     }
     // the gains quality: { is: 'gains', add: { el: n or a Number } } (sets FORMAT.md, Numbers)
@@ -246,11 +239,6 @@ function calcCob(game, cr, oppV, phase) {
         const present = list.filter(el => els[el] > 0);
         if (present.length === 1) { els[present[0]] += n; parts.push({ name: e.src.def.name, id: e.src.def.id, amt: n, gains: { [present[0]]: n } }); }
       }
-      if (e.k === 'magicMirror' && ok(e)) {
-        if (view.boosts >= 1) for (const el of CLASSIC4) els[el] += 1;
-        if (view.boosts >= 2) for (const el of ['light', 'life', 'mind']) els[el] += 1;
-        if (view.boosts) parts.push({ name: e.src.def.name, id: e.src.def.id, amt: view.boosts >= 2 ? 7 : 4 });
-      }
     }
     // (the old Molo special case is now a character kit: Brin, Always · Block +1)
     { // a player's own (custom) persona with an Always Effect
@@ -265,7 +253,7 @@ function calcCob(game, cr, oppV, phase) {
     power = ELEMENTS.reduce((a, el) => a + (els[el] || 0), 0) + (els.power || 0) + addPower;
     const noStr = effs.find(e => (e.is === 'strengthenRule' && e.noElementPower) && ok(e));
     if (noStr) {
-      const lost = ELEMENTS.reduce((a, el) => a + (strEls[el] || 0) * (strF[el] || 1) * (inhF[el] || 1), 0);
+      const lost = ELEMENTS.reduce((a, el) => a + (strEls[el] || 0) * (strF[el] || 1), 0);
       if (lost) { power -= lost; parts.push({ name: noStr.src.def.name, id: noStr.src.def.id, amt: -lost }); }
     }
     const setEffs = effs.filter(e => e.is === 'totalPower' && ok(e));

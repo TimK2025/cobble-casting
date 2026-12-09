@@ -87,7 +87,7 @@ export const replayedCob = x => x.replayed || null;
 // takes itself down with it), 'restart' after a Replay (the new Block's Immediates run), or nothing
 export function immediateResult(x) {
   const gone = x.replayed && (!x.g.block || x.g.block.destroyed);
-  if (x.outcome) return { outcome: x.outcome === 'pongDestroyed' && gone ? 'both' : x.outcome, why: { card: x.card.def.id } };
+  if (x.outcome) return { outcome: x.outcome === 'pongDestroyed' && gone ? 'both' : x.outcome, why: { card: x.card.def.id }, ...(x.target !== undefined ? { target: x.target } : {}) };
   if (gone) return { outcome: 'blockDestroyed', why: { code: 'replacementSelf' } };
   if (x.replayed) return 'restart';
   return undefined;
@@ -170,6 +170,7 @@ export function* runVerb(x, e) {
     case 'redirect': case 'deflect': {
       if (x.phase !== 'immediate' && x.phase !== 'trigger') throw new Error(`${e.do} works at the Immediate step and in triggers so far`);
       x.outcome = e.do;
+      if (e.to === 'the sender') { const P = g.pong; x.target = P && P.from !== x.pid ? P.from : null; }   // back where it came from (Perfect Echo)
       if (x.instead) yield* g.note({ k: e.do === 'redirect' ? 'insteadRedirect' : 'insteadDeflect', src: x.card.def.id });
       break;
     }

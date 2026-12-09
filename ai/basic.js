@@ -237,9 +237,8 @@ export const AI = {
     if (req.purpose === 'playOrder') {
       // build the Cob up first; anything that rebuilds or swaps out the Cob, or makes players discard, goes last:
       // a Replay, Replacing the Core, Removing this card, a Discard
-      const late = ['healing'];
       const lateStep = e => e.do === 'replay' || e.do === 'discard' || (e.do === 'replace' && e.what === 'the Core') || (e.do === 'remove' && e.what === 'this card') || (e.then || []).some(lateStep);
-      const lateOf = e => e.do ? (lateStep(e) ? 1 : 0) : late.includes(e.k) ? 1 : 0;
+      const lateOf = e => e.do && lateStep(e) ? 1 : 0;
       const rank = o => Math.max(...(EFFECTS[o.card.def.id] || []).filter(e => e.w === 'PL' || e.w === 'OP').map(lateOf));
       return req.options.slice().sort((x, y) => rank(x) - rank(y))[0].value;
     }
