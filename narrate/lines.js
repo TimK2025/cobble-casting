@@ -11,6 +11,8 @@ import { SLOT_NAME } from '../engine/game.js';
 // a card's name from its id (a few events carry a plain name, which reads as itself)
 export const cardName = id => (id != null && DEFS[id] ? DEFS[id].name : id);
 const names = ids => ids.map(cardName).join(', ');
+// cards, where a face-down one (null) is told only as such
+const cardsOrHidden = ids => ids.map(id => id == null ? 'a face-down card' : cardName(id)).join(', ');
 const s = (n, one = '', many = 's') => (n === 1 ? one : many);
 
 export const OUTCOME_LABEL = {
@@ -93,8 +95,12 @@ export function eventText(g, e) {
     case 'addedAs': return `${N(e.card)}: ${e.added ? N(e.added) : 'a face-down card'} added as ${SLOT_NAME[e.slot]}.`;
     case 'reveals': return `${N(e.card)} reveals ${e.cards.map(N).join(', ') || 'nothing'}.`;
     case 'cobDestroyed': return `${N(e.card)}: ${P(e.seat)}'s Cob is Destroyed.`;
-    case 'cobRemoves': return `${N(e.card)}: Removes ${names(e.cards)}.`;
-    case 'cobRemovesCore': return `${N(e.card)}: Removes ${names(e.cards)}; the Core is gone, so the Cob is Destroyed.`;
+    case 'cobRemoves': return `${N(e.card)}: Removes ${cardsOrHidden(e.cards)}.`;
+    case 'toHand': return `${N(e.card)} goes back to ${P(e.seat)}'s hand.`;
+    case 'replaysBlock': return `${N(e.card)}: ${P(e.seat)} Replays the Block.`;
+    case 'destroysCollider': return `${N(e.card)}: Destroys the Collider too.`;
+    case 'placesFrom': return `${N(e.card)}: ${e.place === 'str' ? 'Strengthens' : e.place === 'enh' ? 'Enhances' : 'Boosts'} ${e.n} from the ${e.from === 'deck' ? 'deck' : 'discards'}.`;
+    case 'cobRemovesCore': return `${N(e.card)}: Removes ${cardsOrHidden(e.cards)}; the Core is gone, so the Cob is Destroyed.`;
     case 'discards': return `${N(e.card)}: ${P(e.seat)} discards ${names(e.cards)}.`;
     case 'collects': return `${P(e.seat)} Collects ${N(e.card)} mid-Rally!`;
     case 'effectDraw': return `${N(e.card)}: ${P(e.seat)} draws ${e.n} card${s(e.n)}.`;
@@ -139,19 +145,14 @@ export function eventText(g, e) {
     case 'removes': return `${N(e.card)}: Removes ${names(e.cards)} from the Puck.`;
     case 'wisp': return "Will-o'-the-Wisp joins the Puck as an Enhance.";
     case 'gemOfLife': return `Gem of Life Stealing: takes ${names(e.cards)} from the Puck as Boosts.`;
-    case 'phoenix': return `${e.src == null ? 'phoenix' : N(e.src)} rises — Boosted with ${e.card == null ? 'nothing' : N(e.card)} from the discards and Deflected instead!`;
     case 'insteadRedirect': return `${e.src == null ? 'shield' : N(e.src)}: Redirected instead.`;
     case 'insteadDeflect': return `${e.src == null ? 'fog' : N(e.src)}: Deflected instead.`;
-    case 'deathWard': return `Death Ward: a Boost is spent, ${P(e.seat)} draws Death Ward back into hand and Replays the Block.`;
-    case 'eternalFlame': return 'Eternal Flame: a Boost is spent, and the Puck is destroyed too.';
     case 'bond': return `${e.src == null ? 'bond' : N(e.src)}: Destroyed by the Collider, so it Destroys the ${e.side === 'block' ? 'Puck' : 'Block'} too.`;
     case 'outcome': { const w = whyText(e.why); return `${OUTCOME_LABEL[e.o]}${w ? ' (' + w + ')' : ''}.`; }
-    case 'onDestroyAdd': return `${N(e.card)}: On Destroying the Puck — ${e.place === 'str' ? 'Strengthens' : 'Boosts'} ${e.n} from the ${e.from === 'deck' ? 'deck' : 'discards'}.`;
     case 'rollover': return `${P(e.seat)}'s Block becomes the new Puck, sent at ${aimText(g, e.aim)}.`;
     case 'momentumChoose': return `${P(e.seat)} adds ${N(e.card)} to the Puck as ${e.slot === 'boo' ? 'a Boost' : 'a' + (e.slot === 'enh' ? 'n ' : ' ') + SLOT_NAME[e.slot]}.`;
     case 'momentum': return 'The Puck picks up speed: the top deck card joins it as a Boost.';
     case 'flies': return `The Puck flies to ${aimText(g, e.aim)}.`;
-    case 'hydra': return `${N(e.src)} grows — Boosted with a deck card.`;
     case 'phoenixFeeds': return 'Phoenix feeds — Boosted with a discard.';
     case 'spark': return `Spark catches — the Block's ${e.n} card${e.n > 1 ? 's' : ''} become Boosts.`;
     case 'bankRun': return `Run on the Bank: ${P(e.seat)} Takes the Hit and Spends their whole Bank (${e.n}).`;

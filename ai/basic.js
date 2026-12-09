@@ -4,7 +4,7 @@
 // how good a Block's outcome is, for adding Banked cards to a Block
 import { EFFECTS } from '../cards/index.js';
 import {
-  PH, calc, cardsOf, isBlind, newCreation, rawEffects, selfDestroyed, visibleCards
+  PH, calc, cardsOf, isBlind, isTrigger, newCreation, rawEffects, selfDestroyed, visibleCards
 } from '../engine/power.js';
 import { ARENA_SEAT, bankCob, bankDecode, hasBankFx, isBankCode } from '../engine/bank.js';
 import { predictOutcome } from '../engine/preview.js';
@@ -41,9 +41,9 @@ export const AI = {
     let v = r.power > 0 ? 7 * Math.log2(1 + r.power) : r.power;
     if (r.unblockable) v += 7;
     for (const e of r.effs.concat(rawEffects(cr, null).filter(e => e.w === 'CC' || e.w === 'PC'))) {
-      if ((e.do === 'destroy' && e.what === 'the Collider')) v += e.if ? 1.5 : 4;
+      if ((e.do === 'destroy' && e.what === 'the Collider' && !isTrigger(e))) v += e.if ? 1.5 : 4;
       if (e.is === 'unstoppable') v += 5;
-      if (e.k === 'phoenix') v += 3;
+      if (e.w === 'before:destroyed' && e.instead && e.role === 'pong') v += 3;
     }
     if (rawEffects(cr, null).some(e => e.w === 'IN')) v += 2;
     if (selfDestroyed(game, cr)) v -= 100;

@@ -60,11 +60,20 @@ const REWRITE = {
   shift: e => ({ is: 'colliderShift', from: e.from, to: e.to }),
   mulStr: e => ({ is: 'strengthenRule', multiply: e.f, els: e.els }),
   noStrElPower: e => ({ is: 'strengthenRule', noElementPower: true }),
+  phoenix: e => ({ w: 'before:destroyed', role: 'pong', instead: true, do: 'place', from: 'discards', n: 1, to: 'boost', then: [{ do: 'deflect' }] }),
+  shield: e => ({ w: 'before:destroying', role: 'block', instead: true, do: 'redirect' }),
+  deathWard: e => ({ w: 'before:destroyed', role: 'block', if: { boosted: true }, instead: true, do: 'remove', what: 'a Boost', then: [{ do: 'draw', what: 'this card' }, { do: 'replay' }] }),
+  eternalFlame: e => ({ w: 'before:destroyed', role: 'block', if: { boosted: true }, do: 'remove', what: 'a Boost', then: [{ do: 'destroy', what: 'the Collider' }] }),
+  bond: e => ({ w: 'after:destroyed', by: 'the Collider', do: 'destroy', what: 'the Collider' }),
+  parry: e => ({ w: 'before:destroyed', role: 'block', during: 'pvp', instead: true, do: 'deflect' }),
+  onDestroys: e => ({ w: 'after:destroying', role: 'block', do: 'place', from: e.from === 'deck' ? 'deck' : 'discards', n: e.n || 1, to: (e.place || 'boo') === 'str' ? 'strengthen' : 'boost' }),
   // The Sword becomes two Effects (see SPLIT)
   pullReplace: e => ({ do: 'pull', from: PILE[e.from], n: e.perCard ? { of: 'cardsInThisCob', mul: e.perCard } : e.n, then: [{ do: 'reveal' }, { do: 'replay', from: 'them', use: e.use }] }),
 };
 // kinds that become more than one Effect
 const SPLIT = {
+  fog: e => [{ w: 'before:destroying', role: 'block', instead: true, do: 'deflect' }, { w: 'before:redirecting', role: 'block', instead: true, do: 'deflect' }],
+  hydra: e => [{ w: 'after:redirected', role: 'pong', do: 'place', from: 'deck', n: 1, to: 'boost' }, { w: 'after:deflected', role: 'pong', do: 'place', from: 'deck', n: 1, to: 'boost' }],
   sword: e => [{ w: e.w, if: { not: { strengthenedWith: ['earth'] } }, do: 'destroy', what: 'this Cob' }, { w: e.w, do: 'remove', what: 'Strengthens', with: ['earth'] }],
 };
 function perNumber(per, n) {
@@ -83,10 +92,13 @@ const lineOf = (g, l) => l.ev && DRAW_LINES.has(l.ev.k) ? `DRAW ${l.ev.seat} ${l
 // an Effect's own play-by-play, which a rewrite words in the verbs' lines (one per step) on purpose: left out of the
 // line comparison. What the Effect did is still compared: the table at every request (snap) and at the end.
 const EFFECT_LINES = new Set(['animate', 'potion', 'potionCore', 'raiseDead', 'kraken', 'scroll', 'familiar', 'summonUndead', 'swordFails',
-  'sword', 'lich', 'chest', 'mending', 'cobDestroyed', 'cobRemoves', 'cobRemovesCore', 'discards', 'collects', 'addedAs', 'replacedBy', 'pulls', 'reveals', 'modsToBoosts']);
+  'sword', 'lich', 'chest', 'mending', 'phoenix', 'insteadRedirect', 'insteadDeflect', 'deathWard', 'eternalFlame', 'onDestroyAdd', 'hydra', 'placesFrom', 'toHand', 'replaysBlock', 'destroysCollider', 'cobDestroyed', 'cobRemoves', 'cobRemovesCore', 'discards', 'collects', 'addedAs', 'replacedBy', 'pulls', 'reveals', 'modsToBoosts']);
 const ids = cs => cs.map(c => c.uid).join('.');
 const cobIds = cr => cr && cr.core ? [cr.core.uid, ids(cr.str), ids(cr.enh), ids(cr.boo), cr.destroyed ? 'X' : ''].join('/') : '-';
 const snap = g => [g.deck.length, g.discard.length, g.players.map(p => ids(p.hand.slice().sort((a, b) => a.uid - b.uid)) + ':' + ids(p.coll)).join(';'), cobIds(g.pong && g.pong.cr), cobIds(g.block)].join('|');
+// INJECT='{"w":"B","k":"deathWard"}' gives every 6th card that Effect too, so a rare trigger fires often (both runs)
+const INJECT = process.env.INJECT && JSON.parse(process.env.INJECT);
+if (INJECT) Object.keys(EFFECTS).forEach((id, i) => { if (i % 6 === 0) EFFECTS[id] = [...(EFFECTS[id] || []), ...[].concat(INJECT)]; });
 const ORIGINAL = JSON.parse(JSON.stringify(EFFECTS));
 const rewritten = new Set();
 function useRewrites(on) {

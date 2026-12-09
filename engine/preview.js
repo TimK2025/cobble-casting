@@ -10,7 +10,7 @@ import { EFFECTS } from '../cards/index.js';
 import { holds, puckHolds } from './conditions.js';
 import { PERSONAS } from './personas.js';
 import {
-  PH, activeImmediates, calc, calcPair, collideResult, hasEffect, newCreation, powerVsPower, selfDestroyed, visibleCards
+  PH, activeImmediates, calc, calcPair, collideResult, isBond, newCreation, powerVsPower, selfDestroyed, triggersOf, visibleCards
 } from './power.js';
 
 // what one Immediate Effect does to the incoming Puck when it settles the Rally, or null. An Effect's own conditions
@@ -18,7 +18,7 @@ import {
 // in its chain; one without (Staff of the Arcane: draw, then Replay) can't be foreseen, and forecastOutcome names it.
 const passes = (game, e, p, b) => !(e.ifPuck && !puckHolds(e.ifPuck, p, game)) && !(e.if && !holds(e.if, b.view, p.view));
 function verbOutcome(e) {
-  if (e.do === 'destroy') return e.what === 'both' ? 'both' : 'pongDestroyed';
+  if (e.do === 'destroy') return e.what === 'the Puck' ? 'pongDestroyed' : 'both';
   if (e.do === 'redirect' || e.do === 'deflect') return e.do;
   for (const t of e.then || []) { const o = verbOutcome(t); if (o) return o; }
   return null;
@@ -29,6 +29,21 @@ function immediateOutcome(game, e, p, b) {
   if (e.k === 'echo' || e.k === 'wisp') return 'redirect';
   if (e.k === 'charm' && p.view.has('mind')) return 'pongDestroyed';
   return null;
+}
+
+// the "instead" triggers, in the order the engine applies them (Game.resolveOutcome): the Puck's own (Phoenix), then
+// the Block's for the Puck being Destroyed or Redirected (Shield, Fog), each at most once
+const replaysIn = e => e.do === 'replay' || (e.then || []).some(replaysIn);
+function insteadOutcome(game, pong, block, o) {
+  if (o === 'pongDestroyed') { const [t] = triggersOf(game, pong, 'before:destroyed', e => e.instead && !e.during); if (t && verbOutcome(t)) o = verbOutcome(t); }
+  const fired = new Set();
+  for (;;) {
+    const w = o === 'pongDestroyed' ? 'before:destroying' : o === 'redirect' ? 'before:redirecting' : null;
+    const [t] = w ? triggersOf(game, block, w, e => e.instead && !fired.has(e.src.uid + e.w)) : [];
+    if (!t || !verbOutcome(t)) break;
+    fired.add(t.src.uid + t.w); o = verbOutcome(t);
+  }
+  return o;
 }
 
 export function predictOutcome(game, pong, block) {
@@ -49,9 +64,7 @@ export function predictOutcome(game, pong, block) {
     else if (col.bd) o = 'blockDestroyed';
     else o = powerVsPower(game, pong, block, PH.PVP).outcome;
   }
-  if (o === 'pongDestroyed' && hasEffect(game, pong, 'phoenix')) o = 'deflect';
-  if (o === 'pongDestroyed' && hasEffect(game, block, 'shield')) o = 'redirect';
-  if ((o === 'pongDestroyed' || o === 'redirect') && hasEffect(game, block, 'fog')) o = 'deflect';
+  o = insteadOutcome(game, pong, block, o);
   return o;
 }
 
@@ -87,15 +100,14 @@ function forecastOutcome(game, req, pong, block, notes) {
     if (!o) { o = powerVsPower(game, pong, block, collideSkipped ? PH.OPPOSED : PH.PVP).outcome; collide = true; }
   }
   // the "instead" Effects, in the order the engine applies them (Game.resolveOutcome)
-  if (o === 'pongDestroyed' && hasEffect(game, pong, 'phoenix')) o = 'deflect';
-  if (o === 'pongDestroyed' && hasEffect(game, block, 'shield')) o = 'redirect';
-  if ((o === 'pongDestroyed' || o === 'redirect') && hasEffect(game, block, 'fog')) o = 'deflect';
-  if (o === 'blockDestroyed' && block.boo.length) {
-    if (hasEffect(game, block, 'deathWard')) { const c = visibleCards(block).find(x => x.def.name === 'Death Ward'); notes.push({ card: c ? c.def.id : 'Death Ward', when: 'destroyed' }); }
-    else if (hasEffect(game, block, 'eternalFlame')) o = 'both';
+  o = insteadOutcome(game, pong, block, o);
+  if (o === 'blockDestroyed') {   // the Block's own "when Destroyed": a Replay can't be foreseen (Death Ward); a Destroy takes the Puck too
+    const [t] = triggersOf(game, block, 'before:destroyed', e => !e.during);
+    if (t && replaysIn(t)) notes.push({ card: t.src.def.id, when: 'destroyed' });
+    else if (t && verbOutcome(t)) o = verbOutcome(t);
   }
-  if (collide && o === 'blockDestroyed' && hasEffect(game, block, 'bond', PH.COLLIDE)) o = 'both';
-  else if (collide && o === 'pongDestroyed' && hasEffect(game, pong, 'bond', PH.COLLIDE)) o = 'both';
+  if (collide && o === 'blockDestroyed' && triggersOf(game, block, 'after:destroyed', isBond).length) o = 'both';
+  else if (collide && o === 'pongDestroyed' && triggersOf(game, pong, 'after:destroyed', isBond).length) o = 'both';
   return o;
 }
 

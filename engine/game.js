@@ -4,8 +4,8 @@ import { PERSONAS, PERSONA_IDS, tutorialStages } from './personas.js';
 import { holds, puckHolds } from './conditions.js';
 import {
   PH, activeEffects, activeImmediates, calc, calcPair, cardsOf, collideResult, compOf,
-  effSrc, hasEffect, isBlind, mulberry32, newCreation, powerVsPower, removeFromCreation,
-  replaceCard, selfDestroyed, setMonoTraining, visibleCards
+  bondCard, isBlind, isBond, mulberry32, newCreation, powerVsPower, removeFromCreation,
+  replaceCard, selfDestroyed, setMonoTraining, triggersOf, visibleCards
 } from './power.js';
 import {
   ARENA_SEAT, BANK_KIT, BANK_ON, autoDeckSize, bankCob, bankCobOf, bankCode, bankDecode, bankList, bankMarkSaves,
@@ -1011,7 +1011,7 @@ export class Game {
     const marked = [];
     if (this.opts.bank) {
       const P = this.pong;
-      if ((o === 'pongDestroyed' || o === 'both') && P && P.cr && !hasEffect(this, P.cr, 'phoenix')) { bankMarkSaves(this, P.cr); marked.push(P.cr); }
+      if ((o === 'pongDestroyed' || o === 'both') && P && P.cr && !triggersOf(this, P.cr, 'before:destroyed', e => e.instead && !e.during).length) { bankMarkSaves(this, P.cr); marked.push(P.cr); }
       if ((o === 'blockDestroyed' || o === 'both') && this.block) { bankMarkSaves(this, this.block); marked.push(this.block); }
     }
     try { return yield* this.resolveOutcome(o, info); }
@@ -1022,38 +1022,39 @@ export class Game {
   *resolveOutcome(o, info = {}) {
     const P = this.pong, R = P.to;
     // outcome-changing effects
-    if (o === 'pongDestroyed' && P.cr && P.cr.core && hasEffect(this, P.cr, 'phoenix')) {
-      const t = this.takeDiscard(); if (t) P.cr.boo.push(t);
-      yield* this.note({ k: 'phoenix', src: effSrc(this, P.cr, 'phoenix'), card: t ? t.def.id : null }, 'big'); o = 'deflect'; info.target = null;
+    if (o === 'pongDestroyed' && P.cr && P.cr.core) {   // the Puck's own "when Destroyed … instead" (Phoenix)
+      const [t] = triggersOf(this, P.cr, 'before:destroyed', e => e.instead && !e.during);
+      if (t) { const x = yield* this.runTrigger(P.cr, t, P.from); if (x.outcome) { o = x.outcome; if (o === 'deflect') info.target = null; } }
     }
     if (this.block && this.block.core) {
-      if (o === 'pongDestroyed' && hasEffect(this, this.block, 'shield')) { yield* this.note({ k: 'insteadRedirect', src: effSrc(this, this.block, 'shield') }); o = 'redirect'; }
-      if ((o === 'pongDestroyed' || o === 'redirect') && hasEffect(this, this.block, 'fog')) { yield* this.note({ k: 'insteadDeflect', src: effSrc(this, this.block, 'fog') }); o = 'deflect'; info.target = null; }
-    }
-    if (o === 'blockDestroyed' && this.block && this.block.core && this.block.boo.length) {
-      if (hasEffect(this, this.block, 'deathWard')) {
-        // 2026-11-10: Discard a Boost, Draw this card (Death Ward only), then Replay the Block: the rest of it goes to discards and a new Block is Cobbled
-        const b = this.block, x = b.boo[0];
-        removeFromCreation(b, x); this.toDiscard([x]);
-        const dw = cardsOf(b).find(c => c.def && c.def.name === 'Death Ward');
-        if (dw) removeFromCreation(b, dw);
-        this.toDiscard(cardsOf(b)); if (dw) this.players[R].hand.push(dw); this.block = null;
-        yield* this.note({ k: 'deathWard', seat: R }, 'big');
-        return yield* this.receive();
+      // the Block's "when the Puck would be Destroyed / Redirected … instead" (Shield, Fog): each at most once
+      const fired = new Set();
+      for (;;) {
+        const w = o === 'pongDestroyed' ? 'before:destroying' : o === 'redirect' ? 'before:redirecting' : null;
+        const [t] = w ? triggersOf(this, this.block, w, e => e.instead && !fired.has(e.src.uid + e.w)) : [];
+        if (!t) break;
+        fired.add(t.src.uid + t.w);
+        const x = yield* this.runTrigger(this.block, t, R);
+        if (!x.outcome) break;
+        o = x.outcome; if (o === 'deflect') info.target = null;
       }
-      if (hasEffect(this, this.block, 'eternalFlame')) {
-        const b = this.block, x = b.boo[0];
-        removeFromCreation(b, x); this.toDiscard([x]);
-        yield* this.note({ k: 'eternalFlame' }, 'big');   // 2026-12-01 (hand rule): no return to hand
-        o = 'both';
+    }
+    // the Block's own "when Destroyed" (Death Ward: … then Replay the Block; Eternal Flame: … Destroys the Puck too);
+    // Parry ('during: pvp') happens in Power vs Power itself
+    if (o === 'blockDestroyed' && this.block && this.block.core) {
+      const b = this.block, [t] = triggersOf(this, b, 'before:destroyed', e => !e.during);
+      if (t) {
+        const x = yield* this.runTrigger(b, t, R);
+        if (x.replayed === 'receive') { this.toDiscard(cardsOf(b)); this.block = null; return yield* this.receive(); }
+        if (x.outcome) o = x.outcome;
       }
     }
     // Destiny's Bond: "When Destroyed by the Collider, Destroys it too" — only in Collide (Collide Effects are handled in collideResult; this is Power vs Power).
     // Facing Cobs (React → Immediate → Unblockable) have not Collided yet, so an Immediate or Play Destruction doesn't count.
-    if (o === 'blockDestroyed' && info.collide && this.block && this.block.core && P.cr && P.cr.core && hasEffect(this, this.block, 'bond', PH.COLLIDE)) {
-      yield* this.note({ k: 'bond', src: effSrc(this, this.block, 'bond', PH.COLLIDE), side: 'block' }, 'big'); o = 'both';
-    } else if (o === 'pongDestroyed' && info.collide && P.cr && P.cr.core && this.block && this.block.core && hasEffect(this, P.cr, 'bond', PH.COLLIDE)) {
-      yield* this.note({ k: 'bond', src: effSrc(this, P.cr, 'bond', PH.COLLIDE), side: 'pong' }, 'big'); o = 'both';
+    if (o === 'blockDestroyed' && info.collide && this.block && this.block.core && P.cr && P.cr.core && triggersOf(this, this.block, 'after:destroyed', isBond).length) {
+      yield* this.note({ k: 'bond', src: bondCard(this, this.block), side: 'block' }, 'big'); o = 'both';
+    } else if (o === 'pongDestroyed' && info.collide && P.cr && P.cr.core && this.block && this.block.core && triggersOf(this, P.cr, 'after:destroyed', isBond).length) {
+      yield* this.note({ k: 'bond', src: bondCard(this, P.cr), side: 'pong' }, 'big'); o = 'both';
     }
     this.stats.outcomes[o] = (this.stats.outcomes[o] || 0) + 1;
     const oa = Object.assign({ t: 'outcome', o, R }, this.anim && this.anim.t === 'collide' ? { collide: true } : {}); this.anim = null;
@@ -1075,11 +1076,8 @@ export class Game {
         this.discardCreation(P.cr); P.cr = null;
         const b = this.block; this.block = null;
         if (!b || !b.core) { this.pong = null; yield* this.serve(R, true); return {}; }
-        // success payoff: "On Destroying the Puck, Boost from the discards" — before the Block rolls over into the Puck
-        for (const c of visibleCards(b)) for (const e of (EFFECTS[c.def.id] || [])) if (e.k === 'onDestroys') {
-          let n = 0; for (let i = 0; i < (e.n || 1); i++) { const t = this.takeFrom(e.from || 'discard'); if (t) { if ((e.place || 'boo') === 'boo') t.faceDown = true; b[e.place || 'boo'].push(t); n++; } }
-          if (n) yield* this.note({ k: 'onDestroyAdd', card: c.def.id, place: (e.place || 'boo') === 'str' ? 'str' : 'boo', n, from: e.from === 'deck' ? 'deck' : 'discard' });
-        }
+        // the Block's "after Destroying the Puck" (On Destroys: Boost or Strengthen), before it rolls over into the Puck
+        for (const t of triggersOf(this, b, 'after:destroying')) yield* this.runTrigger(b, t, R);
         b.role = 'pong';
         this.pong = { cr: b, from: R, to: null };
         yield* this.tick('outcome');
@@ -1090,7 +1088,7 @@ export class Game {
       }
       case 'redirect':
       case 'deflect': {
-        yield* this.pongMoved();
+        yield* this.pongMoved(o);
         // the Block stays on the table until the Receiver has chosen where the Puck goes
         // momentum (experimental): every Redirect or Deflect adds the top deck card to the Puck
         if (this.opts.momentum && this.opts.momentum !== 'off' && P.cr && P.cr.core) {
@@ -1115,12 +1113,20 @@ export class Game {
     return {};
   }
 
-  *pongMoved() {
+  // a trigger's Effect, run on its Cob (engine/verbs.js, phase 'trigger'); returns the chain's context (its outcome)
+  *runTrigger(cr, e, pid) {
+    const x = verbContext(this, cr, e.src, pid, 'trigger');
+    x.instead = !!e.instead;
+    yield* runEffect(x, e);
+    return x;
+  }
+
+  *pongMoved(o) {
     const P = this.pong;
     if (!P.cr || !P.cr.core) return;
+    for (const t of triggersOf(this, P.cr, o === 'deflect' ? 'after:deflected' : 'after:redirected')) yield* this.runTrigger(P.cr, t, P.from);
     const effs = activeEffects(P.cr, PH.PVP, null);
     for (const e of effs) {
-      if (e.k === 'hydra') { const t = this.drawTop(); if (t) { P.cr.boo.push(t); yield* this.note({ k: 'hydra', src: e.src ? e.src.def.id : 'Hydra' }); } }
       if (e.k === 'phoenixBoost') { const t = this.takeDiscard(); if (t) { P.cr.boo.push(t); yield* this.note({ k: 'phoenixFeeds' }); } }
       if (e.k === 'spark' && this.block) {
         const bc = cardsOf(this.block); P.cr.boo.push(...bc); this.block = null;
@@ -1331,7 +1337,7 @@ export class Game {
       return {};
     }
     this.stats.outcomes.bankDeflect = (this.stats.outcomes.bankDeflect || 0) + 1;
-    yield* this.pongMoved();
+    yield* this.pongMoved('deflect');
     let t = this.deflectTarget(ref);   // as if the Bank's owner were the Receiver: never back to the owner
     const sp = this.personaOf(shooter);
     if (sp && sp.bankKind === 'carom') {   // Carrick: you choose where it goes

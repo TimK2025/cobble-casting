@@ -3,7 +3,7 @@
 // what an opponent *might* hold by sampling from every card they can't see
 // (the deck plus the other players' hands), sized to that opponent's hand.
 // ---------------------------------------------------------------------------
-import { PH, calc, cardsOf, rawEffects, selfDestroyed } from '../engine/power.js';
+import { PH, calc, cardsOf, isTrigger, rawEffects, selfDestroyed } from '../engine/power.js';
 import { predictOutcome } from '../engine/preview.js';
 import { AI } from './basic.js';
 export const SMART = {
@@ -60,9 +60,9 @@ export const SMART = {
       for (const t of targets) best = Math.max(best, SMART.evAgainst(game, me, t.id, r.power, r.unblockable, t.s));
       let v = best;
       for (const e of r.effs.concat(rawEffects(cr, null).filter(e => e.w === 'CC' || e.w === 'PC'))) {
-        if ((e.do === 'destroy' && e.what === 'the Collider')) v += e.if ? 1 : 3;
+        if ((e.do === 'destroy' && e.what === 'the Collider' && !isTrigger(e))) v += e.if ? 1 : 3;
         if (e.is === 'unstoppable') v += 3;
-        if (e.k === 'phoenix') v += 2;
+        if (e.w === 'before:destroyed' && e.instead && e.role === 'pong') v += 2;
       }
       if (rawEffects(cr, null).some(e => e.w === 'IN')) v += 1.5;
       // keep cards back for Blocking: each card spent costs a little, and a near-empty hand costs a lot

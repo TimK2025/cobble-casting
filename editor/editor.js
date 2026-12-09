@@ -17,7 +17,10 @@ const FLAGS = [['standard', 'Standard pool'], ['training', 'Training'], ['tutori
 const COMP_ICONS = [...ELEMENTS, 'power'];
 const WHEN = { C: 'Always', P: 'Puck only', B: 'Block only', CC: 'Always and at the Collide', BC: 'Block, at the Collide', PC: 'Puck, at the Collide',
   IN: 'Incoming Puck', IM: 'Immediate (Block)', PL: 'Play', OP: 'Play, optional', WD: 'When Destroyed',
-  K: 'While Banked', KT: 'Bank trigger', KC: 'Bank Collide', KR: 'When Revealed' };
+  K: 'While Banked', KT: 'Bank trigger', KC: 'Bank Collide', KR: 'When Revealed',
+  'before:destroyed': 'Before this Cob is Destroyed', 'before:destroying': 'Before this Cob Destroys', 'before:redirecting': 'Before this Cob Redirects',
+  'after:destroyed': 'After this Cob is Destroyed', 'after:destroying': 'After this Cob Destroys', 'after:redirected': 'After this Cob is Redirected',
+  'after:deflected': 'After this Cob is Deflected' };
 // how each condition key takes its value; a key the engine adds later and this list lacks is edited as JSON
 const COND_VALUE = { against: 'els', againstAll: 'els', except: 'els', with: 'els', withAll: 'els', strengthenedWith: 'els', missing: 'els', boosts: 'num',
   boosted: 'bool', modified: 'bool', unmodified: 'bool', unstrengthened: 'bool', core: 'bool', not: 'cond', has: 'els', power: 'num', unblockable: 'bool' };
@@ -144,7 +147,7 @@ function verbWords(e) {
   return bits.join(' ') + (e.then || []).map(t => ', then ' + verbWords(t)).join('');
 }
 function effectWords(e) {
-  if (e.do) return `${WHEN[e.w] || e.w}: ${verbWords(e)}${e.if ? ' · ' + condWords(e.if) : ''}${e.ifPuck ? ' · ' + condWords(e.ifPuck) : ''}`;
+  if (e.do) return `${WHEN[e.w] || e.w}${e.role ? ' (' + (e.role === 'pong' ? 'Puck' : 'Block') + ')' : ''}${e.during === 'pvp' ? ', in Power vs Power' : ''}${e.by ? ', by ' + e.by : ''}: ${e.instead ? 'instead, ' : ''}${verbWords(e)}${e.if ? ' · ' + condWords(e.if) : ''}${e.ifPuck ? ' · ' + condWords(e.ifPuck) : ''}`;
   if (e.is === 'gains') { const g = gainsSplit(e); return `${WHEN[e.w] || e.w}: gains ${g.amounts.map(([k, n]) => `+${n} ${EL_LABEL[k] || k}`).join(' ')}${g.per ? ' for each ' + g.per : ''}${e.if ? ' · ' + condWords(e.if) : ''}`; }
   const parts = [`${WHEN[e.w] || e.w}: ${e.k || e.is || '?'}`];
   if (e.add) parts.push(Object.entries(e.add).map(([k, n]) => `+${n} ${EL_LABEL[k] || k}`).join(' '));

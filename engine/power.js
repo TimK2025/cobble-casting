@@ -92,9 +92,24 @@ function isActive(e, role, phase) {
     case 'CC': return phase >= PH.COLLIDE;
     case 'BC': return role === 'block' && phase >= PH.COLLIDE;
     case 'PC': return role === 'pong' && phase >= PH.COLLIDE;
-    default: return false;
+    default: {   // a trigger ('before:<event>', 'after:<event>'): works in its Role (with Battle Rage, only in a Puck)
+      if (!isTrigger(e)) return false;
+      const need = e.br ? 'pong' : e.role;
+      return !need || need === role;
+    }
   }
 }
+// a trigger: an Effect whose w names a moment, 'before:<event>' or 'after:<event>' (sets FORMAT.md, Triggers)
+export const isTrigger = e => /^(before|after):/.test(e.w || '');
+// a Cob's triggers for a moment whose conditions hold now (pick: a further test on the Effect)
+export function triggersOf(game, cr, w, pick = () => true) {
+  if (!cr || !cr.core) return [];
+  const r = calc(game, cr, null, PH.PVP);
+  return r.effs.filter(e => e.w === w && pick(e) && holds(e.if, r.view, null, { card: e.src, cr }));
+}
+// Destiny's Bond: "when Destroyed by the Collider, Destroy it too"
+export const isBond = e => e.w === 'after:destroyed' && e.by === 'the Collider';
+export const bondCard = (game, cr) => { const [t] = triggersOf(game, cr, 'after:destroyed', isBond); return t ? t.src.def.id : null; };
 export function rawEffects(cr, oppV) {
   const vis = visibleCards(cr);
   const br = vis.some(c => effectDefOf(c, oppV).id === 'Battle Rage');
@@ -263,7 +278,7 @@ function calcCob(game, cr, oppV, phase) {
     unblockable: !effs.some(e => e.k === 'battleRage') && effs.some(e => e.is === 'unblockable' && ok(e)),
     immovable: effs.some(e => e.is === 'immovable'),
     unstoppable: effs.some(e => e.is === 'unstoppable'),
-    parry: effs.some(e => e.k === 'parry' && ok(e)),
+    parry: effs.some(e => (e.w === 'before:destroyed' && e.during === 'pvp' && e.instead && e.do === 'deflect') && ok(e)),
     immuneDestroys: effs.some(e => e.is === 'refuses' && e.to === 'destroy' && ok(e)),
     firstStrike: effs.some(e => e.is === 'firstStrike' && ok(e)),   // Block: if it would be Destroyed by Power vs Power, Deflect instead
   };
@@ -317,7 +332,7 @@ export function collideResult(game, pong, block) {
     if (fsOnly && (who === 'pong' ? pd : bd)) break;   // struck first and Destroyed: its Collide Effects never happen
     for (const e of me.effs) {
       const card = e.src.def.id;
-      const destroys = e.do === 'destroy' && e.what === 'the Collider';
+      const destroys = e.do === 'destroy' && e.what === 'the Collider' && !isTrigger(e);
       if (destroys && holds(e.if, me.view, op.view) && op.immuneDestroys) { notes.push({ k: 'collide', act: 'immune', card, side: who }); continue; }
       if (destroys && holds(e.if, me.view, op.view)) {
         if (who === 'pong') bd = bByC = true; else pd = pByC = true;
@@ -334,9 +349,10 @@ export function collideResult(game, pong, block) {
     }
   }
   // Destiny's Bond: only when Destroyed by the Collider, never when its own Cob destroys itself
-  const bondSrc = st => { const e = st.effs.find(e => e.k === 'bond'); return e.src ? e.src.def.id : null; };
-  if (pByC && p.effs.some(e => e.k === 'bond') && !bd && !(fsOnly && b.firstStrike)) { bd = true; notes.push({ k: 'collide', act: 'bond', card: bondSrc(p), side: 'pong' }); }
-  if (bByC && b.effs.some(e => e.k === 'bond') && !pd && !(fsOnly && p.firstStrike)) { pd = true; notes.push({ k: 'collide', act: 'bond', card: bondSrc(b), side: 'block' }); }
+  const bondOf = isBond;
+  const bondSrc = st => { const e = st.effs.find(bondOf); return e.src ? e.src.def.id : null; };
+  if (pByC && p.effs.some(bondOf) && !bd && !(fsOnly && b.firstStrike)) { bd = true; notes.push({ k: 'collide', act: 'bond', card: bondSrc(p), side: 'pong' }); }
+  if (bByC && b.effs.some(bondOf) && !pd && !(fsOnly && p.firstStrike)) { pd = true; notes.push({ k: 'collide', act: 'bond', card: bondSrc(b), side: 'block' }); }
   return { pd, bd, p, b, notes };
 }
 

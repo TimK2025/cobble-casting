@@ -11,14 +11,20 @@ export const VERBS = ['draw', 'pull', 'place', 'replace', 'reveal', 'replay', 'd
 // the qualities (`is`): what a Cob is or has while the card shows, worked out with its Power (engine/power.js)
 export const QUALITIES = ['gains', 'totalPower', 'unblockable', 'firstStrike', 'immovable', 'unstoppable', 'refuses', 'destroyedBy',
   'colliderGains', 'colliderLoses', 'colliderShift', 'strengthenRule'];
+// the moments a trigger can name (w): before one may cancel it (instead: true); after can't
+export const TRIGGERS = ['before:destroyed', 'before:destroying', 'before:redirecting', 'after:destroyed', 'after:destroying',
+  'after:redirected', 'after:deflected'];
 // a name for what an Effect does, for matching Effects by kind of thing (a Rink's leanings): its verb (with what it
 // names, e.g. 'destroy the Collider'), its quality, or an engine kind not yet moved
-export const effectName = e => e.do ? (e.what ? `${e.do} ${e.what}` : e.do) : e.is || e.k;
+// a trigger's name leads with its moment ('after:destroying: place'), so it never passes for the plain verb
+const plainName = e => e.do ? (e.what ? `${e.do} ${e.what}` : e.do) : e.is || e.k;
+export const effectName = e => TRIGGERS.includes(e.w) ? `${e.w}${e.during ? ' ' + e.during : ''}: ${plainName(e)}` : plainName(e);
 const SLOT = { strengthen: 'str', enhance: 'enh', boost: 'boo' };
 
 // the situation an Effect runs in: the game, the Cob and card it belongs to, the player acting, and what earlier
 // steps of its chain produced
-// phase: 'play' (the Play step), 'incoming' (a Puck's Incoming Effects, step 1 of Receiving) or 'immediate' (a Block's, step 4)
+// phase: 'play' (the Play step), 'incoming' (a Puck's Incoming Effects, step 1 of Receiving), 'immediate' (a Block's,
+// step 4) or 'trigger' (a trigger's Effect, at the moment it names: Game.runTrigger)
 export function verbContext(g, cr, card, pid, phase = 'play') { return { g, cr, card, pid, phase, them: [], it: null, removed: [], replacedSelf: false }; }
 
 function verbRefs(x) {
@@ -81,7 +87,7 @@ export function* runVerb(x, e) {
   switch (e.do) {
     case 'draw': {
       if (e.what) {   // a named card goes to its owner's hand from wherever it is (Death Ward: this card)
-        for (const c of cardsNamed(x, e.what)) { if (replaceCard(x.cr, c, null) === null) continue; g.players[x.pid].hand.push(c); x.it = c; }
+        for (const c of cardsNamed(x, e.what)) { if (replaceCard(x.cr, c, null) === null) continue; g.players[x.pid].hand.push(c); x.it = c; yield* g.note({ k: 'toHand', card: c.def.id, seat: x.pid }); }
         compact(x.cr);
       } else {
         const n = count(x, e.n);
@@ -97,6 +103,9 @@ export function* runVerb(x, e) {
       break;
     }
     case 'replay': {   // rebuild this Cob: from the hand, or from the cards a pull took (use: how many, or 'any')
+      if (x.phase === 'trigger') {   // a Block's "when Destroyed … Replay": its Receive starts over (Game.resolveOutcome)
+        x.replayed = 'receive'; yield* g.note({ k: 'replaysBlock', card: x.card.def.id, seat: x.pid }); break;
+      }
       const opts = {};
       if (e.from === 'them') { opts.pool = x.them; if (e.use === 'any' || e.use == null) opts.min = 1; else opts.exact = Math.min(count(x, e.use), x.them.length); }
       if (x.phase === 'immediate') opts.purpose = 'block';
@@ -107,6 +116,9 @@ export function* runVerb(x, e) {
     }
     // what happens to the Puck: at the Immediate step these settle the Receive (immediateResult)
     case 'destroy': {
+      if (x.phase === 'trigger' && e.what === 'the Collider') {   // a Cob being Destroyed takes the Collider with it
+        x.outcome = 'both'; yield* g.note({ k: 'destroysCollider', card: x.card.def.id }, 'big'); break;
+      }
       if (e.what === 'this Cob') { x.cr.destroyed = true; yield* g.note({ k: 'cobDestroyed', card: x.card.def.id, seat: x.cr.owner }, 'bad'); break; }
       if (x.phase !== 'immediate') throw new Error('Destroy works on the Puck at the Immediate step so far');
       x.outcome = { 'the Puck': 'pongDestroyed', both: 'both' }[e.what];
@@ -114,8 +126,9 @@ export function* runVerb(x, e) {
       break;
     }
     case 'redirect': case 'deflect': {
-      if (x.phase !== 'immediate') throw new Error(`${e.do} works at the Immediate step so far`);
+      if (x.phase !== 'immediate' && x.phase !== 'trigger') throw new Error(`${e.do} works at the Immediate step and in triggers so far`);
       x.outcome = e.do;
+      if (x.instead) yield* g.note({ k: e.do === 'redirect' ? 'insteadRedirect' : 'insteadDeflect', src: x.card.def.id });
       break;
     }
     case 'reveal': {
@@ -145,6 +158,7 @@ export function* runVerb(x, e) {
         x.cr[s].push(t); g.releasePulled([t]); x.it = t;
         if (x.phase === 'play') yield* g.note({ k: 'addedAs', card: x.card.def.id, added: s === 'boo' ? null : t.def.id, slot: s });   // a Boost is face down: no name
       }
+      if (x.phase === 'trigger' && got.length) yield* g.note({ k: 'placesFrom', card: x.card.def.id, place: slot === 'boo' ? 'boo' : slot || 'str', n: got.length, from: e.from === 'deck' ? 'deck' : 'discard' });
       if (x.phase === 'incoming' && got.length) yield* g.note({ k: 'puckAdded', card: x.card.def.id, place: slot === 'boo' ? 'boo' : 'str', from: e.from === 'deck' ? 'deck' : 'discard', n: got.length });
       break;
     }
@@ -172,6 +186,7 @@ export function* runVerb(x, e) {
     case 'remove': {
       let cs;
       if (e.what === 'this card') cs = [x.card];
+      else if (e.what === 'a Boost') cs = x.cr.boo.slice(0, 1);
       else if (e.what === 'another Modifier') {
         const mods = modifiersOf(x.cr).filter(c => c !== x.card);
         cs = mods.length ? yield* g.chooseCards(x.pid, mods, `${x.card.def.name}: Remove which Modifier?`, 1, 'weak') : [];
@@ -182,8 +197,9 @@ export function* runVerb(x, e) {
       if (!cs.length) return;   // nothing Removed: the chain ends here
       let core = false;
       for (const c of cs) { if (removeFromCreation(x.cr, c) === 'core') core = true; g.toDiscard([c]); x.it = c; }
-      if (core) { x.cr.destroyed = true; yield* g.note({ k: 'cobRemovesCore', card: x.card.def.id, cards: cs.map(c => c.def.id) }, 'bad'); return; }
-      yield* g.note({ k: 'cobRemoves', card: x.card.def.id, cards: cs.map(c => c.def.id) });
+      const shown = cs.map(c => c.faceDown ? null : c.def.id);   // a face-down card stays unnamed
+      if (core) { x.cr.destroyed = true; yield* g.note({ k: 'cobRemovesCore', card: x.card.def.id, cards: shown }, 'bad'); return; }
+      yield* g.note({ k: 'cobRemoves', card: x.card.def.id, cards: shown });
       break;
     }
     // cards from hands to the discards; who: 'others' (every other player, each choosing their own)
