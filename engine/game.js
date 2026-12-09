@@ -772,7 +772,8 @@ export class Game {
       return {};
     }
     this.seen.add(sig);
-    const flags = {}; this.flags = flags;   // this Receive's Time Skips etc., public (each was announced); preview reads them
+    const flags = { skips: new Set() }; this.flags = flags;   // this Receive's skipped steps etc., public (each was announced); preview reads them
+    const skip = n => flags.skips.has(n);
     // Receiving (Tim, 2026-11-28, rule receiveDraw 'top'): On Receive first — the window where a
     // teammate could give cards to an empty-handed Receiver — then the no-hand check, then Draw 1, then Incoming
     if (this.opts.receiveDraw === 'top') {
@@ -804,7 +805,7 @@ export class Game {
     // test rule (receiveDraw): On Receiving, draw 1 — after the Puck's Incoming Effects, before any Block
     if (this.opts.receiveDraw === true && this.draw(R, 1)) { this.stats.recvDrawn = (this.stats.recvDrawn || 0) + 1; yield { type: 'tick', label: 'deal', pid: R }; }
     // ② Automatic Hit
-    if (!flags.skipEven) {
+    if (!skip(2)) {
       this.step = 2;
       if (!this.players[R].hand.length) {
         yield* this.note({ k: 'autoHit', seat: R }, 'bad');
@@ -814,7 +815,7 @@ export class Game {
     // ③ Receiver Reacts
     this.step = 3;
     yield* this.tick('react');
-    if (flags.silence) {
+    if (skip(3)) {   // no React: the Receiver Takes the Hit (Silence)
       yield* this.note({ k: 'silence', seat: R }, 'bad');
       return yield* this.takeHit(R);
     }
@@ -855,7 +856,7 @@ export class Game {
     if (!P.cr.core || P.cr.destroyed) return yield* this.outcome('pongDestroyed', { why: { code: 'puckGone' } });
     yield* this.tick('opposed');
     // ④ Immediate Block effects
-    if (!flags.skipEven) {
+    if (!skip(4)) {
       this.step = 4;
       let guard = 0;
       for (let i = 0; this.block && i < 12 && guard++ < 30; i++) {
@@ -868,7 +869,7 @@ export class Game {
       }
     } else yield* this.note({ k: 'timeSkip', steps: [4] });
     // ⑤ Unblockable check
-    if (!flags.skip5) {
+    if (!skip(5)) {
       this.step = 5;
       const { p } = calcPair(this, P.cr, this.block, PH.OPPOSED);
       if (p.unblockable) {
@@ -877,7 +878,7 @@ export class Game {
       }
     }
     // ⑥ Cobs Collide
-    const collideSkipped = flags.skipEven || flags.skip6;
+    const collideSkipped = skip(6);
     if (!collideSkipped) {
       this.step = 6;
       const r = collideResult(this, P.cr, this.block);
@@ -905,38 +906,7 @@ export class Game {
       if (arrivals(x)) P.cr = yield* this.resolvePlay(P.cr, handler);   // cards that landed get their Play
       return r;
     }
-    switch (e.k) {
-      case 'randomBlock': flags.randomBlock = true; return;
-      case 'silence': flags.silence = true; return;
-      case 'timeSkipIn': flags.skipEven = true; yield* this.note({ k: 'timeSkipWill', steps: [2, 4, 6] }); return;
-      case 'chaos':
-      case 'fairy': {
-        const mods = P.cr.str.concat(P.cr.enh, P.cr.boo);
-        P.cr.str = []; P.cr.enh = []; P.cr.boo = [];
-        this.toDiscard(mods);
-        const enhSrc = e.k === 'chaos' ? 'deck' : 'discard', strSrc = e.k === 'chaos' ? 'discard' : 'deck';
-        const en = this.takeFrom(enhSrc), st = this.takeFrom(strSrc);
-        if (en) P.cr.enh.push(en);
-        if (st) P.cr.str.push(st);
-        yield* this.note({ k: 'modsDiscarded', card: c.def.id, cob: this.cobOf(P.cr) });
-        P.cr = yield* this.resolvePlay(P.cr, handler);
-        return;
-      }
-      case 'boggart': {
-        const got = this.pull(5, 'discard');
-        if (!got.length) return;
-        yield* this.note({ k: 'boggart', seat: handler, n: got.length });
-        P.cr = yield* this.replacement(P.cr, handler, { pool: got, min: 1 }, 'Boggart');
-        return 'replaced';
-      }
-      case 'snowball': {
-        const n = P.cr.boo.length;
-        const got = this.pull(n, 'deck');
-        for (const t of got) { P.cr.boo.push(t); this.releasePulled([t]); }
-        if (n) yield* this.note({ k: 'snowball', from: n, to: P.cr.boo.length });
-        return;
-      }
-    }
+    throw new Error(`${nm}: an Incoming Effect needs a verb (do)`);
   }
 
   *immediate(P, c, e, R, flags) {
@@ -961,48 +931,7 @@ export class Game {
       if (arrivals(x) && this.block && !x.replayed) this.block = yield* this.resolvePlay(this.block, R);   // cards that landed get their Play
       return immediateResult(x);
     }
-    switch (e.k) {
-      case 'charm': {
-        if (!opp().p.view.has('mind')) return;
-        const core = P.cr.core;
-        removeFromCreation(P.cr, core);
-        this.block.str.push(core);   // 2026-12-01 (hand rule): Placed as a Strengthen of this Block, not drawn
-        yield* this.note({ k: 'charm', card: core.def.id, seat: R }, 'big');
-        return { outcome: 'pongDestroyed', why: { card: 'Charm' } };
-      }
-      case 'remove': {   // "Immediate: Remove all cards with visible X from the Puck" — visible = physically visible; taking the Core Destroys the Puck
-        const els = e.els, cr = P.cr;
-        const hit = c2 => !c2.faceDown && compOf(c2, null).some(x => els.includes(x));
-        const gone = [...cr.str, ...cr.enh].filter(hit);
-        const coreHit = cr.core && hit(cr.core);
-        if (!gone.length && !coreHit) return;
-        for (const g of gone) removeFromCreation(cr, g);
-        this.toDiscard(gone);
-        if (coreHit) {
-          yield* this.note({ k: 'removesCore', card: c.def.id, cards: [cr.core, ...gone].map(x => x.def.id) }, 'big');
-          return { outcome: 'pongDestroyed', why: { card: c.def.id } };
-        }
-        yield* this.note({ k: 'removes', card: c.def.id, cards: gone.map(x => x.def.id) });
-        return;
-      }
-      case 'echo': return { outcome: 'redirect', why: { card: 'Perfect Echo' }, target: P.from === R ? null : P.from };
-      case 'wisp': {
-        removeFromCreation(this.block, c);
-        P.cr.enh.push(c);
-        yield* this.note({ k: 'wisp' });
-        return { outcome: 'redirect', why: { card: "Will-o'-the-Wisp" } };
-      }
-      case 'gem': {
-        const lifeCards = cardsOf(P.cr).filter(x => !x.faceDown && x.def.comp.includes('life'));
-        if (!lifeCards.length) return;
-        const coreTaken = lifeCards.includes(P.cr.core);
-        for (const x of lifeCards) { removeFromCreation(P.cr, x); this.block.boo.push(x); }
-        yield* this.note({ k: 'gemOfLife', cards: lifeCards.map(x => x.def.id) });
-        if (coreTaken) { this.toDiscard(cardsOf(P.cr)); P.cr.str = []; P.cr.enh = []; P.cr.boo = []; return { outcome: 'pongDestroyed', why: { code: 'coreStolen' } }; }
-        return;
-      }
-      case 'timeSkipIm': flags.skip5 = true; flags.skip6 = true; yield* this.note({ k: 'timeSkipWill', steps: [5, 6] }); return;
-    }
+    throw new Error(`${nm}: an Immediate Effect needs a verb (do)`);
   }
 
   // an outcome, with the Bank's Skeleton marks around it (Bank games): a visible Skeleton in a Destroyed Cob is

@@ -7,7 +7,7 @@ import { TURNINGS } from '../cards/index.js';
 import { cardsOf, compOf, removeFromCreation, replaceCard } from './power.js';
 import { numberOf } from './numbers.js';
 
-export const VERBS = ['draw', 'pull', 'place', 'replace', 'reveal', 'replay', 'destroy', 'redirect', 'deflect', 'discard', 'remove', 'collect'];
+export const VERBS = ['draw', 'pull', 'place', 'replace', 'reveal', 'replay', 'destroy', 'redirect', 'deflect', 'discard', 'remove', 'collect', 'skip', 'cobble'];
 // the qualities (`is`): what a Cob is or has while the card shows, worked out with its Power (engine/power.js)
 export const QUALITIES = ['gains', 'totalPower', 'unblockable', 'firstStrike', 'immovable', 'unstoppable', 'refuses', 'destroyedBy',
   'colliderGains', 'colliderLoses', 'colliderShift', 'strengthenRule'];
@@ -51,6 +51,17 @@ const takeOne = (g, from) => from === 'discards' ? g.takeDiscard() : g.drawTop()
 // a card list narrowed to those carrying any of the Elements (a Turning names its Elements)
 const withEls = (cards, list) => list ? cards.filter(c => compOf(c, null).some(el => list.flatMap(y => TURNINGS[y] || [y]).includes(el))) : cards;
 const modifiersOf = cr => cr.str.concat(cr.enh, cr.boo);
+// a Receive's steps by name (FORMAT.md, skip), as the engine numbers them
+export const STEP_NUMBER = { automaticHit: 2, react: 3, immediate: 4, unblockable: 5, collide: 6 };
+export const stepNumbers = names => names.map(n => { if (!STEP_NUMBER[n]) throw new Error(`no step named ${n}`); return STEP_NUMBER[n]; });
+// the Puck, for a Block's Immediate Effect (or the Puck's own)
+const thePuck = x => { const P = x.g.pong && x.g.pong.cr; if (!P) throw new Error('no Puck to name'); return P; };
+// a Cob's showing cards (face-down Boosts hide), narrowed by `with`
+const showingWith = (cr, list) => withEls(cardsOf(cr).filter(c => !c.faceDown), list);
+// cards taken out of the Puck by a Block's Immediate Effect: taking its Core Destroys it (the rest of it goes with it)
+function takenFromPuck(x, P, cs) {
+  for (const c of cs) if (removeFromCreation(P, c) === 'core') x.outcome = 'pongDestroyed';
+}
 // "this card", "the Core", "them", "it"
 function cardsNamed(x, what) {
   if (what === 'this card') return [x.card];
@@ -139,16 +150,26 @@ export function* runVerb(x, e) {
     }
     case 'place': {
       const slot = SLOT[e.to] || null;
-      if (e.what === 'this card') {   // move this card into a slot of its Cob, from wherever it is now (its Cob or the discards)
-        const c = x.card;
+      if (e.what === 'this card') {   // move this card into a slot of its Cob (or of: the Puck), from wherever it is now (its Cob or the discards)
+        const c = x.card, onto = e.of === 'the Puck' ? thePuck(x) : x.cr;
         if (removeFromCreation(x.cr, c) === null) { const i = g.discard.indexOf(c); if (i < 0) break; g.discard.splice(i, 1); }
-        x.cr[slot].push(c); x.it = c;
+        onto[slot].push(c); x.it = c;
+        if (onto !== x.cr) yield* g.note({ k: 'placesOn', card: c.def.id, slot, on: 'the Puck' });
         if (x.phase === 'play') yield* g.note({ k: 'addedAs', card: c.def.id, added: c.def.id, slot });
         break;
       }
       // the cards are taken first, then placed one by one (as at the table: lift them off the pile, then lay them).
       // From them: n of them (all, if n is left out) that carry the Elements named in `with`, if it is given
       let got;
+      if (e.from === 'the Puck') {   // a Block's Immediate: the Puck's Core, or its showing cards with the Elements
+        const P = thePuck(x);
+        got = e.what === 'the Core' ? (P.core ? [P.core] : []) : showingWith(P, e.with);
+        if (!got.length) break;
+        takenFromPuck(x, P, got);
+        for (const t of got) { if (slot === 'boo') t.faceDown = true; x.cr[slot].push(t); x.it = t; }
+        yield* g.note({ k: 'takesFromPuck', card: x.card.def.id, cards: got.map(c => c.def.id), slot, core: x.outcome === 'pongDestroyed' }, x.outcome ? 'big' : undefined);
+        break;
+      }
       if (e.from === 'them') { const ok = withEls(x.them, e.with), take = e.n == null ? ok : ok.slice(0, count(x, e.n)); x.them = x.them.filter(c => !take.includes(c)); got = take; }
       else got = g.pull(count(x, e.n), e.from === 'discards' ? 'discard' : 'deck');
       for (const t of got) {
@@ -185,6 +206,16 @@ export function* runVerb(x, e) {
     // Strengthens (with: only those carrying the Elements). Taking a Cob's Core Destroys it.
     case 'remove': {
       let cs;
+      if (e.from === 'the Puck') {   // a Block's Immediate: the Puck's showing cards with the Elements (its Core too)
+        const P = thePuck(x), all = showingWith(P, e.with), core = all.includes(P.core), gone = all.filter(c => c !== P.core);
+        x.removed = all;
+        if (!all.length) break;
+        for (const c of gone) removeFromCreation(P, c);
+        g.toDiscard(gone);
+        if (core) { x.outcome = 'pongDestroyed'; yield* g.note({ k: 'removesCore', card: x.card.def.id, cards: [P.core, ...gone].map(c => c.def.id) }, 'big'); }
+        else yield* g.note({ k: 'removes', card: x.card.def.id, cards: gone.map(c => c.def.id) });
+        break;
+      }
       if (e.what === 'this card') cs = [x.card];
       else if (e.what === 'a Boost') cs = x.cr.boo.slice(0, 1);
       else if (e.what === 'another Modifier') {
@@ -194,7 +225,7 @@ export function* runVerb(x, e) {
       else if (e.what === 'Strengthens') cs = withEls(x.cr.str, e.with);
       else throw new Error(`Remove can't name ${JSON.stringify(e.what)} yet`);
       x.removed = cs;
-      if (!cs.length) return;   // nothing Removed: the chain ends here
+      if (!cs.length) break;   // nothing Removed: the chain goes on (its counts are 0)
       let core = false;
       for (const c of cs) { if (removeFromCreation(x.cr, c) === 'core') core = true; g.toDiscard([c]); x.it = c; }
       const shown = cs.map(c => c.faceDown ? null : c.def.id);   // a face-down card stays unnamed
@@ -213,6 +244,21 @@ export function* runVerb(x, e) {
         g.toDiscard(cs);
         yield* g.note({ k: 'discards', card: x.card.def.id, seat: o, cards: cs.map(c => c.def.id) });
       }
+      break;
+    }
+    // steps of this Receive are skipped (Time Skip; Silence: no React, so the Receiver Takes the Hit)
+    case 'skip': {
+      if (x.phase !== 'incoming' && x.phase !== 'immediate') throw new Error('Skip works on a Receive\'s steps so far');
+      const f = g.flags; f.skips = f.skips || new Set();
+      const steps = stepNumbers(e.steps);
+      for (const n of steps) f.skips.add(n);
+      yield* g.note({ k: 'timeSkipWill', card: x.card.def.id, steps });
+      break;
+    }
+    // the Receiver Cobbles their Block from n random cards of their hand (Lightning Bolt)
+    case 'cobble': {
+      if (x.phase !== 'incoming' || e.who !== 'the Receiver' || e.pick !== 'random') throw new Error('Cobble works as the Receiver, at random, from an Incoming Puck so far');
+      g.flags.randomBlock = count(x, e.n);
       break;
     }
     // a card to its player's Collection: this card, out of its Cob

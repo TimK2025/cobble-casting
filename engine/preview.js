@@ -8,6 +8,7 @@
 // instead (couldChange), so a front end can say the forecast may change.
 import { EFFECTS } from '../cards/index.js';
 import { holds, puckHolds } from './conditions.js';
+import { stepNumbers } from './verbs.js';
 import { PERSONAS } from './personas.js';
 import {
   PH, activeImmediates, calc, calcPair, collideResult, isBond, newCreation, powerVsPower, selfDestroyed, triggersOf, visibleCards
@@ -20,14 +21,13 @@ const passes = (game, e, p, b) => !(e.ifPuck && !puckHolds(e.ifPuck, p, game)) &
 function verbOutcome(e) {
   if (e.do === 'destroy') return e.what === 'the Puck' ? 'pongDestroyed' : 'both';
   if (e.do === 'redirect' || e.do === 'deflect') return e.do;
+  if ((e.do === 'place' || e.do === 'remove') && e.from === 'the Puck' && e.what === 'the Core') return 'pongDestroyed';   // the Puck loses its Core (Charm)
   for (const t of e.then || []) { const o = verbOutcome(t); if (o) return o; }
   return null;
 }
 function immediateOutcome(game, e, p, b) {
   if (!passes(game, e, p, b)) return null;
   if (e.do) return verbOutcome(e);
-  if (e.k === 'echo' || e.k === 'wisp') return 'redirect';
-  if (e.k === 'charm' && p.view.has('mind')) return 'pongDestroyed';
   return null;
 }
 
@@ -74,24 +74,25 @@ export function predictOutcome(game, pong, block) {
 // Energy Drain (the Puck is Destroyed whatever the new Block is). notes collects what it can't foresee.
 function forecastOutcome(game, req, pong, block, notes) {
   const flags = game.flags || {};
-  let o = null, skip5 = !!flags.skip5, skip6 = !!flags.skip6, collide = false;
+  const skips = flags.skips || new Set();
+  let o = null, skip5 = skips.has(5), skip6 = skips.has(6), collide = false;
   // a Replacement Block played by an Immediate Effect that already settled the Puck (Energy Drain: destroy the Puck,
   // then Replay): the Puck goes whatever the new Block is
   const settled = req.replacing && (EFFECTS[req.replacing] || []).filter(e => e.w === 'IM').map(e => e.do ? verbOutcome(e) : null).find(Boolean);
   if (settled) o = settled === 'pongDestroyed' && selfDestroyed(game, block) ? 'both' : settled;
-  if (!o && !flags.skipEven) {
+  if (!o && !skips.has(4)) {
     for (const [c, e] of activeImmediates(block)) {
       const { p, b } = calcPair(game, pong, block, PH.OPPOSED);
-      if (e.k === 'timeSkipIm') { skip5 = skip6 = true; continue; }
+      if (e.do === 'skip') { if (passes(game, e, p, b)) { const n = stepNumbers(e.steps); skip5 = skip5 || n.includes(5); skip6 = skip6 || n.includes(6); } continue; }
       o = immediateOutcome(game, e, p, b);
       if (o) break;
-      if (e.do ? passes(game, e, p, b) : IMMEDIATE_UNSEEN.has(e.k)) notes.push({ card: c.def.id, when: 'immediate' });
+      if (e.do && passes(game, e, p, b)) notes.push({ card: c.def.id, when: 'immediate' });
     }
   }
   if (!o) {
     if (selfDestroyed(game, block)) return 'blockDestroyed';
     if (!skip5 && calcPair(game, pong, block, PH.OPPOSED).p.unblockable) return 'unblockable';
-    const collideSkipped = flags.skipEven || skip6;
+    const collideSkipped = skip6;
     if (!collideSkipped) {
       const col = collideResult(game, pong, block);
       if (col.pd && col.bd) return 'both';
@@ -131,7 +132,6 @@ export function cobFromAnswer(req, pool, ans) {
 //  - for a Block, Immediate Effects whose result can't be worked out ahead (Gem of Life Stealing, Remove, Staff of the
 //    Arcane) and Death Ward (a Destroyed Block is Replayed), named by forecastOutcome;
 //  - the player's own persona, when it acts On Cobble in this position (and its Element condition is met).
-const IMMEDIATE_UNSEEN = new Set(['gem', 'remove']);
 const PERSONA_NEEDS = { calida: 'fire' };
 function couldChange(game, req, cr, view) {
   const out = [], seen = new Set();

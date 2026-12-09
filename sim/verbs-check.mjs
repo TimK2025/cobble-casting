@@ -60,6 +60,17 @@ const REWRITE = {
   shift: e => ({ is: 'colliderShift', from: e.from, to: e.to }),
   mulStr: e => ({ is: 'strengthenRule', multiply: e.f, els: e.els }),
   noStrElPower: e => ({ is: 'strengthenRule', noElementPower: true }),
+  fairy: e => ({ do: 'remove', what: 'all Modifiers', then: [{ do: 'place', from: 'discards', n: 1, to: 'enhance' }, { do: 'place', from: 'deck', n: 1, to: 'strengthen' }] }),
+  boggart: e => ({ do: 'pull', from: 'discards', n: 5, then: [{ do: 'replay', from: 'them' }] }),
+  snowball: e => ({ do: 'place', from: 'deck', n: { of: 'boosts' }, to: 'boost' }),
+  silence: e => ({ do: 'skip', steps: ['react'] }),
+  timeSkipIn: e => ({ do: 'skip', steps: ['automaticHit', 'immediate', 'collide'] }),
+  timeSkipIm: e => ({ do: 'skip', steps: ['unblockable', 'collide'] }),
+  randomBlock: e => ({ do: 'cobble', who: 'the Receiver', n: 1, pick: 'random' }),
+  charm: e => ({ ifPuck: { has: ['mind'] }, do: 'place', what: 'the Core', from: 'the Puck', to: 'strengthen' }),
+  gem: e => ({ do: 'place', what: 'cards', from: 'the Puck', with: ['life'], to: 'boost' }),
+  remove: e => ({ do: 'remove', what: 'cards', from: 'the Puck', with: e.els }),
+  wisp: e => ({ do: 'place', what: 'this card', of: 'the Puck', to: 'enhance', then: [{ do: 'redirect' }] }),
   phoenix: e => ({ w: 'before:destroyed', role: 'pong', instead: true, do: 'place', from: 'discards', n: 1, to: 'boost', then: [{ do: 'deflect' }] }),
   shield: e => ({ w: 'before:destroying', role: 'block', instead: true, do: 'redirect' }),
   deathWard: e => ({ w: 'before:destroyed', role: 'block', if: { boosted: true }, instead: true, do: 'remove', what: 'a Boost', then: [{ do: 'draw', what: 'this card' }, { do: 'replay' }] }),
@@ -88,11 +99,12 @@ const keep = e => { const o = {}; for (const k of ['w', 'role', 'label', 'if', '
 // lines the verbs word differently on purpose: a card's own draw line (Energy Drain, Staff, Winds of Fate) becomes the
 // plain draw line; compared as who drew how many
 const DRAW_LINES = new Set(['energyDrain', 'staff', 'drawReplace', 'effectDraw']);
-const lineOf = (g, l) => l.ev && DRAW_LINES.has(l.ev.k) ? `DRAW ${l.ev.seat} ${l.ev.n}` : lineText(g, l);
+// an outcome's reason may name the card that did it rather than a code (Gem of Life Stealing): compared without it
+const lineOf = (g, l) => l.ev && DRAW_LINES.has(l.ev.k) ? `DRAW ${l.ev.seat} ${l.ev.n}` : l.ev && l.ev.k === 'outcome' ? `OUTCOME ${l.ev.o}` : lineText(g, l);
 // an Effect's own play-by-play, which a rewrite words in the verbs' lines (one per step) on purpose: left out of the
 // line comparison. What the Effect did is still compared: the table at every request (snap) and at the end.
 const EFFECT_LINES = new Set(['animate', 'potion', 'potionCore', 'raiseDead', 'kraken', 'scroll', 'familiar', 'summonUndead', 'swordFails',
-  'sword', 'lich', 'chest', 'mending', 'phoenix', 'insteadRedirect', 'insteadDeflect', 'deathWard', 'eternalFlame', 'onDestroyAdd', 'hydra', 'placesFrom', 'toHand', 'replaysBlock', 'destroysCollider', 'cobDestroyed', 'cobRemoves', 'cobRemovesCore', 'discards', 'collects', 'addedAs', 'replacedBy', 'pulls', 'reveals', 'modsToBoosts']);
+  'sword', 'lich', 'chest', 'mending', 'phoenix', 'insteadRedirect', 'insteadDeflect', 'deathWard', 'eternalFlame', 'onDestroyAdd', 'hydra', 'placesFrom', 'toHand', 'replaysBlock', 'destroysCollider', 'cobDestroyed', 'cobRemoves', 'cobRemovesCore', 'modsDiscarded', 'boggart', 'snowball', 'timeSkipWill', 'charm', 'removes', 'removesCore', 'wisp', 'gemOfLife', 'placesOn', 'takesFromPuck', 'puckAdded', 'discards', 'collects', 'addedAs', 'replacedBy', 'pulls', 'reveals', 'modsToBoosts']);
 const ids = cs => cs.map(c => c.uid).join('.');
 const cobIds = cr => cr && cr.core ? [cr.core.uid, ids(cr.str), ids(cr.enh), ids(cr.boo), cr.destroyed ? 'X' : ''].join('/') : '-';
 const snap = g => [g.deck.length, g.discard.length, g.players.map(p => ids(p.hand.slice().sort((a, b) => a.uid - b.uid)) + ':' + ids(p.coll)).join(';'), cobIds(g.pong && g.pong.cr), cobIds(g.block)].join('|');
@@ -125,7 +137,7 @@ function firstDiff(a, b) {
 }
 let games = 0, same = 0, touched = 0; const diffs = [], seen = {};
 const ONLY = process.argv[3]; for (const su of SETUPS.filter(s => !ONLY || s.deckMode === ONLY)) for (let k = 0; k < N; k++) { const t0 = Date.now();
-  const seed = 9000 + k * 7919 + su.n;
+  const seed = 9000 + k * 7919 + su.n; if (process.env.SEED && +process.env.SEED !== seed) continue;
   useRewrites(false); const a = play(su, seed);
   useRewrites(true); const b = play(su, seed);
   games++; if (a.used) touched++; for (const k of a.kinds || []) seen[k] = (seen[k] || 0) + 1; if (process.env.V) console.log(su.deckMode, su.n, seed, Date.now() - t0, "ms");

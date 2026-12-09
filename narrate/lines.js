@@ -128,7 +128,9 @@ export function eventText(g, e) {
     case 'puckGone': return `The Puck is gone before ${P(e.seat)} could React — ${P(e.seat)} draws and Serves.`;
     case 'timeSkip': return `Time Skip: Step ${stepList(e.steps)} is skipped.`;
     case 'timeSkipWill': return `Time Skip: Steps ${stepList(e.steps)} will be skipped.`;
-    case 'silence': return `Silence: ${P(e.seat)} cannot React.`;
+    case 'silence': return `Step 3 is skipped: ${P(e.seat)} can't React, so they Take the Hit.`;
+    case 'placesOn': return `${N(e.card)} joins the Puck as ${e.slot === 'enh' ? 'an Enhance' : e.slot === 'str' ? 'a Strengthen' : 'a Boost'}.`;
+    case 'takesFromPuck': return `${N(e.card)}: takes ${names(e.cards)} from the Puck as ${e.slot === 'str' ? 'Strengthens' : e.slot === 'enh' ? 'Enhances' : 'Boosts'}${e.core ? ' — its Core is gone, so the Puck is Destroyed' : ''}.`;
     case 'lightning': return `Lightning Bolt: ${P(e.seat)} must Block with a random card — ${N(e.card)}.`;
     case 'cantBlock': return `${P(e.seat)} can't Cobble a ${e.n}-card Block — Take the Hit.`;
     case 'choosesHit': return `${P(e.seat)} chooses to Take the Hit.`;
@@ -136,15 +138,9 @@ export function eventText(g, e) {
     case 'pvp': return `Power vs. Power: Puck ${e.pp} vs ${e.banked ? 'Banked card' : 'Block'} ${e.bp} Total Power.`;
     case 'puckCoreReplaced': return `${N(e.card)}: the Puck's Core ${N(e.old)} is Replaced by ${N(e.by)} from the deck.`;
     case 'puckAdded': return `${N(e.card)}: the Puck is ${e.place === 'boo' ? 'Boosted' : 'Strengthened'} from the ${e.from === 'deck' ? 'deck' : 'discards'} (${e.n}).`;
-    case 'modsDiscarded': return `${N(e.card)}: Modifiers discarded; now ${cobText(e.cob)}.`;
-    case 'boggart': return `Boggart: ${P(e.seat)} pulls ${e.n} discards to build a Replacement Puck.`;
-    case 'snowball': return `Snowball: Boosts doubled (${e.from} → ${e.to}).`;
     case 'lift': return `${N(e.card)}: ${P(e.seat)} lifts ${N(e.lifted)} off the Puck into their Bank.`;
-    case 'charm': return `Charm: the Puck's Core (${N(e.card)}) is Placed as a Strengthen of ${P(e.seat)}'s Block — the Puck is destroyed.`;
     case 'removesCore': return `${N(e.card)}: Removes ${names(e.cards)} from the Puck — the Core is gone, so the Puck is Destroyed.`;
     case 'removes': return `${N(e.card)}: Removes ${names(e.cards)} from the Puck.`;
-    case 'wisp': return "Will-o'-the-Wisp joins the Puck as an Enhance.";
-    case 'gemOfLife': return `Gem of Life Stealing: takes ${names(e.cards)} from the Puck as Boosts.`;
     case 'insteadRedirect': return `${e.src == null ? 'shield' : N(e.src)}: Redirected instead.`;
     case 'insteadDeflect': return `${e.src == null ? 'fog' : N(e.src)}: Deflected instead.`;
     case 'bond': return `${e.src == null ? 'bond' : N(e.src)}: Destroyed by the Collider, so it Destroys the ${e.side === 'block' ? 'Puck' : 'Block'} too.`;
