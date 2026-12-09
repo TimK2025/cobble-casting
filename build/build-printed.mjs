@@ -80,6 +80,7 @@ const iconCss = (read('web/styles/assets.css') + '\n' + read('web/styles/bank.cs
 const page = `<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Printed lines: today vs written from Effects</title>
+<meta name="claude:search" content="A comparison table for a card game's printed card text. Each row shows a card's Effect lines as printed today beside the lines written automatically from its rules data, with icons, line markers and a status chip. Filter buttons show only cards whose words differ, whose markers differ, or that match.">
 <style>${iconCss}</style><style>${css}</style></head>
 <body><header><h1>Printed lines: today vs written from Effects</h1>
 <p>Left: each card's printed lines as they are today. Right: the lines written from its Effects by the phrasing templates (one per verb, quality, condition, trigger and count). Tuning a template changes every card that uses it.</p>
