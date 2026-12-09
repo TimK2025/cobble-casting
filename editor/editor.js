@@ -29,12 +29,6 @@ const COND_WORDS = { against: 'against', againstAll: 'against all of', except: '
   has: 'Puck has', missing: 'Puck lacks', power: 'Puck power at least', unblockable: 'Puck is Unblockable' };
 const EL_NAMES = [...ELEMENTS, ...Object.keys(TURNINGS)];
 
-// every Effect kind a card already uses: the engine reads these (it refuses one it doesn't know)
-const KNOWN_KINDS = new Set();
-for (const id in EFFECTS) for (const e of EFFECTS[id]) if (e.k) KNOWN_KINDS.add(e.k);
-for (const id in BANK_CARDS) for (const e of BANK_CARDS[id][1]) if (e.k) KNOWN_KINDS.add(e.k);
-// the drop-downs list them all (a datalist only offers what matches the text already typed, and some browsers show none)
-const KIND_OPTIONS = [...KNOWN_KINDS].sort((a, b) => a.localeCompare(b));
 // gains: "Adds" holds the amounts, "For each" the Number they count (a reference, with an Element for some)
 const EL_REFS = ['structureElements', 'colliderElements', 'strengthenElements'];
 const GAIN_COUNTS = [...NUMBER_REFS.filter(r => r !== 'puckTotalPower' && r !== 'them' && r !== 'removed' && r !== 'itsRawPower'), ...EL_REFS.flatMap(r => ELEMENTS.map(e => `${r}:${e}`))];
@@ -97,7 +91,7 @@ function checkEffect(e, i, out) {
   if (e.do) checkVerb(e, at, out);
   else if (e.is) { if (!QUALITIES.includes(e.is)) out.push(['err', `${at}: the engine has no quality "${e.is}" yet (it knows ${QUALITIES.join(', ')})`]); }
   else if (!e.k) out.push(['err', `${at}: no verb, quality or kind`]);
-  else if (!KNOWN_KINDS.has(e.k)) out.push(['warn', `${at}: no card uses the kind "${e.k}" yet. The engine refuses it until it is added there and to FORMAT.md`]);
+  else out.push(['err', `${at}: "${e.k}" is an old engine kind; the engine reads only verbs (do) and qualities (is) now`]);
   if (e.add !== undefined) {
     if (!e.add || typeof e.add !== 'object') out.push(['err', `${at} add: e.g. {"fire": 2}`]);
     else for (const k in e.add) { if (!COMP_ICONS.includes(k)) out.push(['err', `${at} add: "${k}" is not an Element or power`]); if (isNumber(e.add[k])) { if (!NUMBER_REFS.includes(e.add[k].of)) out.push(['err', `${at} add ${k}: no Number reference "${e.add[k].of}"`]); } else if (typeof e.add[k] !== 'number') out.push(['err', `${at} add ${k}: a number or a Number`]); }
@@ -298,8 +292,7 @@ function effectRow(e, i) {
   return `<div class="ef" data-ef="${i}">
     <div class="efhead"><b>${i + 1}</b>
       <select data-ew="${i}">${Object.entries(WHEN).map(([w, l]) => `<option value="${w}"${w === e.w ? ' selected' : ''}>${w} · ${esc(l)}</option>`).join('')}${WHEN[e.w] ? '' : `<option selected>${esc(e.w)}</option>`}</select>
-      <select data-ekindsel="${i}" aria-label="What it does"><optgroup label="Verbs">${VERBS.map(v => `<option value="do:${v}"${v === e.do ? ' selected' : ''}>${v}</option>`).join('')}</optgroup><optgroup label="Qualities">${QUALITIES.map(v => `<option value="is:${v}"${v === e.is ? ' selected' : ''}>${v}</option>`).join('')}</optgroup><optgroup label="Engine kinds (being retired)">${KIND_OPTIONS.map(k => `<option value="k:${esc(k)}"${!e.do && !e.is && k === e.k ? ' selected' : ''}>${esc(k)}</option>`).join('')}<option value="k:"${e.do || e.is || KNOWN_KINDS.has(e.k) ? '' : ' selected'}>New kind…</option></optgroup></select>
-      ${e.do || e.is || KNOWN_KINDS.has(e.k) ? '' : `<input data-ekind="${i}" value="${esc(e.k || '')}" placeholder="new kind">`}
+      <select data-ekindsel="${i}" aria-label="What it does"><optgroup label="Verbs">${VERBS.map(v => `<option value="do:${v}"${v === e.do ? ' selected' : ''}>${v}</option>`).join('')}</optgroup><optgroup label="Qualities">${QUALITIES.map(v => `<option value="is:${v}"${v === e.is ? ' selected' : ''}>${v}</option>`).join('')}</optgroup>${e.do || e.is ? '' : `<option value="" selected>${esc(e.k || '—')} (old kind)</option>`}</select>
       <button data-ef-up="${i}" title="Move up"${i ? '' : ' disabled'}>↑</button><button data-ef-del="${i}" title="Remove Effect">×</button></div>
     <div class="row">
       <label class="fld"><span>Adds</span><input data-eadd="${i}" value="${esc((e.is === 'gains' ? gainsSplit(e).amounts : Object.entries(e.add || {})).map(([k, n]) => `${k} ${n}`).join(', '))}" placeholder="fire 2, power 1"></label>
@@ -353,7 +346,7 @@ function onInput(ev) {
   }
   else if (d.ekindsel !== undefined) {
     const e = c.effects[+d.ekindsel], [kind, v] = [t.value.slice(0, t.value.indexOf(':')), t.value.slice(t.value.indexOf(':') + 1)];
-    if (kind === 'do') { e.do = v; delete e.k; delete e.is; } else if (kind === 'is') { e.is = v; delete e.k; delete e.do; delete e.then; delete e.per; } else { e.k = v; delete e.do; delete e.is; delete e.then; }
+    if (kind === 'do') { e.do = v; delete e.k; delete e.is; } else if (kind === 'is') { e.is = v; delete e.k; delete e.do; delete e.then; delete e.per; }
     if (ev.type === 'change') renderForm();
   }
   else if (d.eadd) { const o = {}; for (const part of t.value.split(',')) { const m = part.trim().match(/^([a-z]+)\s*[: ]\s*(-?\d+)$/i); if (m) o[m[1].toLowerCase()] = Number(m[2]); else if (part.trim()) o[part.trim()] = NaN; } const e = c.effects[+d.eadd]; if (!Object.keys(o).length) delete e.add; else e.add = e.is === 'gains' ? gainsJoin(Object.entries(o), gainsSplit(e).per) : o; }

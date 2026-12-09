@@ -513,17 +513,6 @@ export class Game {
   *playEffect(cr, c, e, pid) {
     // an Effect written in the verb vocabulary (engine/verbs.js)
     if (e.do) { const x = verbContext(this, cr, c, pid); yield* runEffect(x, e); const nc = replayedCob(x); return nc ? { replaced: nc } : undefined; }
-    // deck-card Bank Effects: Play (Goblin, Fireball)
-    if (e.k === 'bankDeposit') { if (BANK_ON) yield* this.bankDeposit(pid, c.def.name, 'bank', { card: c.def.id }); return; }
-    if (e.k === 'spendBoosts') {
-      const p = this.players[pid];
-      if (p.bank.length < e.n) { yield* this.note({ k: 'spendShort', card: c.def.id }, 'sys'); return; }
-      const cs = yield* this.chooseCards(pid, p.bank.map(b => b.core), `${c.def.name}: choose ${e.n} Banked cards to Spend as Boosts`, e.n, 'weak');
-      for (const x of cs) { const j = p.bank.findIndex(b => b.core === x); if (j >= 0) p.bank.splice(j, 1); x.faceDown = true; cr.boo.push(x); }
-      this.stats.withdrawn = (this.stats.withdrawn || 0) + cs.length;
-      yield* this.note({ k: 'spend', card: c.def.id, seat: pid, n: cs.length }, 'info');
-      return;
-    }
     throw new Error(`${c.def.name}: a Play Effect needs a verb (do)`);
   }
 
@@ -847,15 +836,6 @@ export class Game {
   }
 
   *immediate(P, c, e, R, flags) {
-    // the Bank's Immediate Effect (Levitation)
-    if (e.k === 'bankSteal') {
-      const mods = [...P.cr.str, ...P.cr.enh, ...P.cr.boo];
-      if (!mods.length || bankRoom(this, R) <= 0) return;
-      const [t] = yield* this.chooseCards(R, mods, `${c.def.name}: choose a Modifier of the Puck to Bank`, 1, 'strong');
-      removeFromCreation(P.cr, t); bankPut(this, R, t);
-      yield* this.note({ k: 'lift', card: c.def.id, seat: R, lifted: t.def.id }, 'info');
-      return;
-    }
     const nm = c.def.name;
     const opp = () => calcPair(this, P.cr, this.block, PH.OPPOSED);
     if (e.ifPuck && !puckHolds(e.ifPuck, opp().p, this)) return;
@@ -991,10 +971,6 @@ export class Game {
     const P = this.pong;
     if (!P.cr || !P.cr.core) return;
     for (const t of triggersOf(this, P.cr, o === 'deflect' ? 'after:deflected' : 'after:redirected')) yield* this.runTrigger(P.cr, t, P.from);
-    const effs = activeEffects(P.cr, PH.PVP, null);
-    for (const e of effs) {
-      if (e.k === 'phoenixBoost') { const t = this.takeDiscard(); if (t) { P.cr.boo.push(t); yield* this.note({ k: 'phoenixFeeds' }); } }
-    }
   }
 
   // Deflect pulls toward whoever is doing best: the most Collected cards plus cards in hand; ties go to the nearest on the Receiver's left
@@ -1140,22 +1116,13 @@ export class Game {
     }
   }
   *fireBank(pid, cob, c, e) {
-    const who = this.pname(pid);
-    if (e.k === 'bankDraw') {
-      const got = this.draw(pid, e.n || 1);
-      if (got) yield { type: 'tick', label: 'deal', pid };
-      yield* this.note({ k: 'bankDraw', card: c.def.id, seat: pid, got: !!got }, 'info');
-    } else if (e.k === 'bankHoard') {
-      if (bankRoom(this, pid) <= 0) return;
-      const yes = yield* this.choose(pid, `${c.def.name} (Banked): Pull ${e.n} from the deck and Bank 1?`, [{ label: 'Yes', value: true }, { label: 'No', value: false }], 'optional:bankHoard');
+    // a Banked card's trigger, written in the verbs: optional ones ask first; a condition may ask for Bank room
+    if (e.if && !holds(e.if, null, null, { card: c, cr: cob, bankRoom: bankRoom(this, pid) })) return;
+    if (e.optional) {
+      const yes = yield* this.choose(pid, `${c.def.name} (Banked): ${e.label}?`, [{ label: 'Yes', value: true }, { label: 'No', value: false }], 'optional:' + e.do);
       if (!yes) return;
-      const got = this.pull(e.n || 2, 'deck');
-      if (!got.length) return;
-      const [t] = yield* this.chooseCards(pid, got, `${c.def.name}: choose a card to Bank`, 1, 'strong');
-      this.releasePulled(got); bankPut(this, pid, t);
-      this.toDiscard(got.filter(x => x !== t));
-      yield* this.note({ k: 'hoard', card: c.def.id, seat: pid, hoarded: t.def.id }, 'info');
     }
+    yield* runEffect(verbContext(this, cob, c, pid, 'bank'), e);
   }
   // a bank shot: a Receive with no On Receive, no-hand check, draw, Incoming or Immediate — straight to Collide,
   // with the Banked card in the Block's place. Only its Bank-marked lines work.
@@ -1171,7 +1138,7 @@ export class Game {
     if (isBlind(B)) {   // revealed when hit, before the Collide: its Power and Bank lines count from here
       delete B.core.bankBlind; this.stats.revealed = (this.stats.revealed || 0) + 1;
       yield* this.note({ k: 'revealed', card: B.core.def.id }, 'info');
-      for (const e of (EFFECTS[B.core.def.id] || [])) if (e.w === 'KR' && e.k === 'revealDestroy') { revealKill = true; yield* this.note({ k: 'revealDestroy', card: B.core.def.id }, 'big'); }
+      for (const e of (EFFECTS[B.core.def.id] || [])) if (e.w === 'KR' && e.do === 'destroy' && e.what === 'the Puck') { revealKill = true; yield* this.note({ k: 'revealDestroy', card: B.core.def.id }, 'big'); }   // When Revealed: Destroys the Puck (Haunt)
     }
     const r = revealKill ? { pd: true, bd: false, notes: [] } : collideResult(this, P.cr, B);
     for (const n of r.notes) yield* this.note({ ...n, banked: true }, 'info');

@@ -174,7 +174,7 @@ function calcCob(game, cr, oppV, phase) {
     const strF = {};
     let enhF = 0;
     for (const e of effs) {
-      if (!ok(e)) continue;
+      if (e.is !== 'strengthenRule' || !e.multiply || !ok(e)) continue;
       const list = e.els === 'all' ? ELEMENTS : e.els;
       if (e.is === 'strengthenRule' && e.multiply) for (const el of list) strF[el] = (strF[el] || 1) * e.multiply;
     }
@@ -214,7 +214,7 @@ function calcCob(game, cr, oppV, phase) {
       throw new Error(`the Number reference ${name} isn't readable in a Cob's Power yet`);
     };
     for (const e of effs) {
-      if (e.is !== 'gains' || e.matching || !ok(e)) continue;
+      if (e.is !== 'gains' || e.matching || e.for || (e.add.power && e.add.power.of === 'banked') || !ok(e)) continue;   // for: your other Cobs (a Banked card's, below)   // per Banked card: added with the Bank's (below)
       let gained = 0; const gains = {};
       const bt = game && game.opts && game.opts.boostTarget;
       const perBoost = Object.values(e.add).some(v => isNumber(v) && v.of === 'boosts');
@@ -290,11 +290,11 @@ export function calc(game, cr, oppV, phase) {
   }
   const r = calcCob(game, cr, oppV, phase);
   const add = [];
-  for (const [c, e] of bankBuffs(game, cr)) add.push([c.def.name + ' (Banked)', c.def.id, e.n]);
+  for (const [c, e] of bankBuffs(game, cr)) add.push([c.def.name + ' (Banked)', c.def.id, e.add.power]);
   // Ogre: +1 Raw Power for each card in your Bank (reads the table, so no memory)
   if (game && game.players && cr && cr.owner != null && ['pong', 'block'].includes(cr.role)) {
     const p = game.players[cr.owner];
-    if (p && p.bank) for (const c of visibleCards(cr)) for (const e of (EFFECTS[c.def.id] || [])) if (e.k === 'perBank' && isActive(e, cr.role, phase) && p.bank.length) add.push([c.def.name, c.def.id, e.n * p.bank.length]);
+    if (p && p.bank) for (const c of visibleCards(cr)) for (const e of (EFFECTS[c.def.id] || [])) if (e.is === 'gains' && e.add.power && e.add.power.of === 'banked' && isActive(e, cr.role, phase) && p.bank.length) add.push([c.def.name, c.def.id, numberOf(e.add.power, () => p.bank.length)]);
   }
   if (add.length) {
     let n = 0; for (const [name, id, amt] of add) { n += amt; r.parts.push({ name, id, amt, gains: { power: amt } }); }
@@ -384,10 +384,6 @@ function powerVsPowerRaw(game, pong, block, phase) {
 }
 
 // the name of the card giving a Cob an Effect (for notes)
-export function effSrc(game, cr, k, phase = PH.PVP) { const e = activeEffects(cr, phase, null).find(e => e.k === k); return e && e.src ? e.src.def.id : null; }   // the card behind an Effect (null if none)
-export function hasEffect(game, cr, k, phase = PH.PVP, oppV = null) {
-  return activeEffects(cr, phase, oppV).some(e => e.k === k);
-}
 
 // ── the Bank's Power rules (moved here from engine/bank.js) ──
 // a card Banked blind (face down)
@@ -397,7 +393,7 @@ function bankBuffs(game, cr) {
   const out = [];
   if (!game || !game.opts || !game.opts.bank || !cr || cr.owner == null || !['pong', 'block'].includes(cr.role)) return out;
   const p = game.players && game.players[cr.owner]; if (!p || !p.bank) return out;
-  for (const cob of p.bank) if (!isBlind(cob)) for (const c of visibleCards(cob)) for (const e of (EFFECTS[c.def.id] || [])) if (e.w === 'K' && e.k === 'bankBuff' && e.role === cr.role) out.push([c, e]);
+  for (const cob of p.bank) if (!isBlind(cob)) for (const c of visibleCards(cob)) for (const e of (EFFECTS[c.def.id] || [])) if (e.w === 'K' && e.is === 'gains' && e.for === (cr.role === 'pong' ? 'your Pucks' : 'your Blocks')) out.push([c, e]);
   return out;
 }
 // a Block's Immediate Effects that will happen (Battle Rage turns them all Puck-only)

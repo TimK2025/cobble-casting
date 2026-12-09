@@ -6,8 +6,9 @@
 import { TURNINGS } from '../cards/index.js';
 import { cardsOf, compOf, newCreation, removeFromCreation, replaceCard } from './power.js';
 import { numberOf } from './numbers.js';
+import { BANK_ON, bankPut, bankRoom } from './bank.js';
 
-export const VERBS = ['draw', 'pull', 'place', 'replace', 'reveal', 'replay', 'destroy', 'redirect', 'deflect', 'discard', 'remove', 'collect', 'skip', 'cobble'];
+export const VERBS = ['draw', 'pull', 'place', 'replace', 'reveal', 'replay', 'destroy', 'redirect', 'deflect', 'discard', 'remove', 'collect', 'skip', 'cobble', 'bank'];
 // the qualities (`is`): what a Cob is or has while the card shows, worked out with its Power (engine/power.js)
 export const QUALITIES = ['gains', 'totalPower', 'unblockable', 'firstStrike', 'immovable', 'unstoppable', 'refuses', 'destroyedBy',
   'colliderGains', 'colliderLoses', 'colliderShift', 'strengthenRule', 'destroyed', 'roleIs', 'copies', 'onlySlots'];
@@ -193,6 +194,15 @@ export function* runVerb(x, e) {
       // the cards are taken first, then placed one by one (as at the table: lift them off the pile, then lay them).
       // From them: n of them (all, if n is left out) that carry the Elements named in `with`, if it is given
       let got;
+      if (e.from === 'bank') {   // Banked cards Spent into this Cob (Fireball): the player picks them; too few, none
+        const p = g.players[x.pid], n = count(x, e.n);
+        if (p.bank.length < n) { yield* g.note({ k: 'spendShort', card: x.card.def.id }, 'sys'); break; }
+        const cs = yield* g.chooseCards(x.pid, p.bank.map(b => b.core), `${x.card.def.name}: choose ${n} Banked cards to Spend as ${slot === 'boo' ? 'Boosts' : 'Modifiers'}`, n, 'weak');
+        for (const t of cs) { const j = p.bank.findIndex(b => b.core === t); if (j >= 0) p.bank.splice(j, 1); if (slot === 'boo') t.faceDown = true; x.cr[slot].push(t); x.it = t; }
+        g.stats.withdrawn = (g.stats.withdrawn || 0) + cs.length;
+        yield* g.note({ k: 'spend', card: x.card.def.id, seat: x.pid, n: cs.length }, 'info');
+        break;
+      }
       if (e.from === 'the Collider' && e.what === 'all cards') {   // the whole facing Cob joins this one (Spark): it is gone
         const src = x.cr === g.block ? g.pong && g.pong.cr : g.block;
         const cs = src ? cardsOf(src) : [];   // a Block that lost its Core still has its cards
@@ -286,6 +296,29 @@ export function* runVerb(x, e) {
         yield* g.note({ k: 'discards', card: x.card.def.id, seat: o, cards: cs.map(c => c.def.id) });
       }
       break;
+    }
+    // a card to its player's Bank (Bank games): from the hand (they pick it, face up or down), from them (they pick
+    // one), or a Modifier of the Puck (a Block's Immediate). this card at WD ("When Destroyed, Bank this card instead")
+    // is read where Destroyed Cobs go to the discards (bankMarkSaves), not run here.
+    case 'bank': {
+      if (e.from === 'hand') { if (BANK_ON) yield* g.bankDeposit(x.pid, x.card.def.name, 'bank', { card: x.card.def.id }); break; }
+      if (bankRoom(g, x.pid) <= 0) break;
+      if (e.from === 'them') {
+        if (!x.them.length) break;
+        const [t] = yield* g.chooseCards(x.pid, x.them, `${x.card.def.name}: choose a card to Bank`, 1, 'strong');
+        x.them.splice(x.them.indexOf(t), 1); g.releasePulled([t]); bankPut(g, x.pid, t); x.it = t;
+        yield* g.note({ k: 'hoard', card: x.card.def.id, seat: x.pid, hoarded: t.def.id }, 'info');
+        break;
+      }
+      if (e.from === 'the Puck' && e.what === 'a Modifier') {
+        const P = thePuck(x), mods = modifiersOf(P);
+        if (!mods.length) break;
+        const [t] = yield* g.chooseCards(x.pid, mods, `${x.card.def.name}: choose a Modifier of the Puck to Bank`, 1, 'strong');
+        removeFromCreation(P, t); bankPut(g, x.pid, t); x.it = t;
+        yield* g.note({ k: 'lift', card: x.card.def.id, seat: x.pid, lifted: t.def.id }, 'info');
+        break;
+      }
+      throw new Error(`Bank can't take ${JSON.stringify(e.what || e.from)} yet`);
     }
     // steps of this Receive are skipped (Time Skip; Silence: no React, so the Receiver Takes the Hit)
     case 'skip': {

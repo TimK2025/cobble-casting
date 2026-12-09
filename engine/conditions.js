@@ -3,6 +3,7 @@
 //   This Cob (s):                  with [els] (any) · withAll [els] · boosted · boosts n (at least n) · modified · unmodified
 //                                  unstrengthened · strengthenedWith [els] (any Strengthen carries one)
 //   This card (needs the card):    core (true: it is its Cob's Core)
+//   A Banked card's trigger:       bankRoom (true: its owner's Bank has room)
 //   Any condition:                 not {condition} (holds when that condition doesn't)
 //   The incoming Puck (ifPuck):    has [els] (any) · missing [els] (lacks any) · power n (at least n) · unblockable
 // A list may name a Turning (cosmic, foundational, alchemical) in place of its Elements.
@@ -23,6 +24,7 @@ const TESTS = {
   strengthenedWith: (v, s) => els(v).some(e => s.strHas(e)),
   core: (v, s, o, at) => { if (!at) throw new Error('the core condition needs its card'); return (at.cr.core === at.card) === v; },
   not: (v, s, o, at) => !holds(v, s, o, at),
+  bankRoom: (v, s, o, at) => { if (!at || at.bankRoom == null) throw new Error('the bankRoom condition needs the Bank'); return (at.bankRoom > 0) === v; },
 };
 // the condition keys the engine reads (the Card Editor checks card data against them)
 export const CONDITION_KEYS = Object.keys(TESTS);

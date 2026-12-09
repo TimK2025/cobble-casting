@@ -59,5 +59,5 @@ export const bankCobOf = cob => !cob || !cob.core ? { none: true } : isBlind(cob
 // Skeleton in a Destroyed Cob; when that card reaches the discard it goes to its owner's Bank instead.
 export function bankMarkSaves(g, cr) {
   if (!BANK_ON || !cr || !cr.core || cr.owner == null) return;
-  for (const c of visibleCards(cr)) if ((EFFECTS[c.def.id] || []).some(e => e.k === 'bankSave')) c.bankSaveTo = cr.owner;
+  for (const c of visibleCards(cr)) if ((EFFECTS[c.def.id] || []).some(e => e.w === 'WD' && e.do === 'bank' && e.what === 'this card')) c.bankSaveTo = cr.owner;
 }

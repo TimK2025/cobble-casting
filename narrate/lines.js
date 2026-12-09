@@ -55,7 +55,7 @@ const aimText = (g, a) => (a.bank != null ? `${a.bank === 'arena' ? 'the Arena' 
 export const whyText = w => (w == null ? '' : typeof w === 'string' ? w : w.code ? WHY_WORDS[w.code] : w.card != null ? cardName(w.card) : `${w.bp} vs ${w.pp}`);
 const depositWho = src => (src.persona ? PERSONAS[src.persona].name : src.card ? cardName(src.card) : src.kit ? 'Purse' : src.round === 'start' ? 'Start of the game' : 'End of the Rally');
 const persona = id => PERSONAS[id].name;
-const STEP = { 2: '②', 4: '④', 5: '⑤', 6: '⑥' };
+const STEP = { 2: '②', 3: '③', 4: '④', 5: '⑤', 6: '⑥' };
 const stepList = st => (st.length === 1 ? STEP[st[0]] : st.slice(0, -1).map(n => STEP[n]).join(', ') + ' and ' + STEP[st[st.length - 1]]);
 
 function collideText(e) {
@@ -124,7 +124,7 @@ export function eventText(g, e) {
     case 'autoHit': return `${P(e.seat)} has no cards — Automatic Hit.`;
     case 'puckGone': return `The Puck is gone before ${P(e.seat)} could React — ${P(e.seat)} draws and Serves.`;
     case 'timeSkip': return `Time Skip: Step ${stepList(e.steps)} is skipped.`;
-    case 'timeSkipWill': return `Time Skip: Steps ${stepList(e.steps)} will be skipped.`;
+    case 'timeSkipWill': return `${e.card == null ? 'Time Skip' : N(e.card)}: Step${e.steps.length > 1 ? 's' : ''} ${stepList(e.steps)} will be skipped.`;
     case 'silence': return `Step 3 is skipped: ${P(e.seat)} can't React, so they Take the Hit.`;
     case 'takesCob': return `${N(e.card)}: the Block's ${e.n} card${e.n === 1 ? '' : 's'} become${e.n === 1 ? 's' : ''} ${e.slot === 'boo' ? 'Boosts' : e.slot === 'str' ? 'Strengthens' : 'Enhances'} of the Puck.`;
     case 'replaysAround': return `${N(e.card)} → ${cobText(e.cob)}`;
@@ -159,7 +159,6 @@ export function eventText(g, e) {
     case 'winners': return `${e.seats.map(P).join(' & ')} win${e.seats.length > 1 ? '' : 's'}!`;
     case 'deposit': return `${depositWho(e.src)}: ${P(e.seat)} Banks ${e.card == null ? 'a card face down' : N(e.card)}.`;
     case 'arenaBanks': return `The Arena Banks ${names(e.cards)}.`;
-    case 'bankDraw': return `${N(e.card)} (${P(e.seat)}'s Bank) · On Rally Start: ${e.got ? 'Draws 1' : 'nothing left to Draw'}.`;
     case 'hoard': return `${N(e.card)} (${P(e.seat)}'s Bank) hoards ${N(e.hoarded)}.`;
     case 'bankShot': return `Bank shot! The Puck hits ${e.owner === 'arena' ? "the Arena's" : P(e.owner) + "'s"} Banked ${bankCobText(e.cob)}.`;
     case 'revealed': return `It's revealed: ${N(e.card)}.`;
