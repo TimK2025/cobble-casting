@@ -146,7 +146,7 @@ function verbWords(e) {
 function effectWords(e) {
   if (e.do) return `${WHEN[e.w] || e.w}: ${verbWords(e)}${e.if ? ' · ' + condWords(e.if) : ''}${e.ifPuck ? ' · ' + condWords(e.ifPuck) : ''}`;
   if (e.is === 'gains') { const g = gainsSplit(e); return `${WHEN[e.w] || e.w}: gains ${g.amounts.map(([k, n]) => `+${n} ${EL_LABEL[k] || k}`).join(' ')}${g.per ? ' for each ' + g.per : ''}${e.if ? ' · ' + condWords(e.if) : ''}`; }
-  const parts = [`${WHEN[e.w] || e.w}: ${e.k || '?'}`];
+  const parts = [`${WHEN[e.w] || e.w}: ${e.k || e.is || '?'}`];
   if (e.add) parts.push(Object.entries(e.add).map(([k, n]) => `+${n} ${EL_LABEL[k] || k}`).join(' '));
   if (e.per) parts.push(`for each ${e.per}`);
   const rest = Object.keys(e).filter(k => !['w', 'k', 'do', 'is', 'add', 'per', 'if', 'ifPuck'].includes(k));

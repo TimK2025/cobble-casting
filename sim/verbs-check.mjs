@@ -47,6 +47,19 @@ const REWRITE = {
   mending: e => ({ do: 'pull', from: 'discards', n: 1, then: [{ do: 'replace', what: 'any card', from: 'them' }] }),
   // gains: add { el: n } with per → add { el: Number }
   add: e => ({ is: 'gains', add: Object.fromEntries(Object.entries(e.add).map(([el, n]) => [el, perNumber(e.per, n)])) }),
+  destroys: e => ({ do: 'destroy', what: 'the Collider' }),
+  unblockable: e => ({ is: 'unblockable' }),
+  set: e => ({ is: 'totalPower', v: e.v }),
+  firstStrike: e => ({ is: 'firstStrike' }),
+  immovable: e => ({ is: 'immovable' }),
+  unstoppable: e => ({ is: 'unstoppable' }),
+  immune: e => ({ is: 'refuses', to: e.to === 'destroys' ? 'destroy' : e.to }),
+  destroyedBy: e => ({ is: 'destroyedBy', ...(e.el ? { el: e.el } : {}) }),
+  grant: e => ({ is: 'colliderGains', el: e.el, ...(e.n != null ? { n: e.n } : {}) }),
+  strip: e => ({ is: 'colliderLoses', el: e.el }),
+  shift: e => ({ is: 'colliderShift', from: e.from, to: e.to }),
+  mulStr: e => ({ is: 'strengthenRule', multiply: e.f, els: e.els }),
+  noStrElPower: e => ({ is: 'strengthenRule', noElementPower: true }),
   // The Sword becomes two Effects (see SPLIT)
   pullReplace: e => ({ do: 'pull', from: PILE[e.from], n: e.perCard ? { of: 'cardsInThisCob', mul: e.perCard } : e.n, then: [{ do: 'reveal' }, { do: 'replay', from: 'them', use: e.use }] }),
 };

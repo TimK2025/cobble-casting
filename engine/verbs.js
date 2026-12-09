@@ -9,7 +9,11 @@ import { numberOf } from './numbers.js';
 
 export const VERBS = ['draw', 'pull', 'place', 'replace', 'reveal', 'replay', 'destroy', 'redirect', 'deflect', 'discard', 'remove', 'collect'];
 // the qualities (`is`): what a Cob is or has while the card shows, worked out with its Power (engine/power.js)
-export const QUALITIES = ['gains'];
+export const QUALITIES = ['gains', 'totalPower', 'unblockable', 'firstStrike', 'immovable', 'unstoppable', 'refuses', 'destroyedBy',
+  'colliderGains', 'colliderLoses', 'colliderShift', 'strengthenRule'];
+// a name for what an Effect does, for matching Effects by kind of thing (a Rink's leanings): its verb (with what it
+// names, e.g. 'destroy the Collider'), its quality, or an engine kind not yet moved
+export const effectName = e => e.do ? (e.what ? `${e.do} ${e.what}` : e.do) : e.is || e.k;
 const SLOT = { strengthen: 'str', enhance: 'enh', boost: 'boo' };
 
 // the situation an Effect runs in: the game, the Cob and card it belongs to, the player acting, and what earlier

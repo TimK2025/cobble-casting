@@ -60,8 +60,8 @@ export const SMART = {
       for (const t of targets) best = Math.max(best, SMART.evAgainst(game, me, t.id, r.power, r.unblockable, t.s));
       let v = best;
       for (const e of r.effs.concat(rawEffects(cr, null).filter(e => e.w === 'CC' || e.w === 'PC'))) {
-        if (e.k === 'destroys') v += e.if ? 1 : 3;
-        if (e.k === 'unstoppable') v += 3;
+        if ((e.do === 'destroy' && e.what === 'the Collider')) v += e.if ? 1 : 3;
+        if (e.is === 'unstoppable') v += 3;
         if (e.k === 'phoenix') v += 2;
       }
       if (rawEffects(cr, null).some(e => e.w === 'IN')) v += 1.5;

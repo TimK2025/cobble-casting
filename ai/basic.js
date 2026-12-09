@@ -41,8 +41,8 @@ export const AI = {
     let v = r.power > 0 ? 7 * Math.log2(1 + r.power) : r.power;
     if (r.unblockable) v += 7;
     for (const e of r.effs.concat(rawEffects(cr, null).filter(e => e.w === 'CC' || e.w === 'PC'))) {
-      if (e.k === 'destroys') v += e.if ? 1.5 : 4;
-      if (e.k === 'unstoppable') v += 5;
+      if ((e.do === 'destroy' && e.what === 'the Collider')) v += e.if ? 1.5 : 4;
+      if (e.is === 'unstoppable') v += 5;
       if (e.k === 'phoenix') v += 3;
     }
     if (rawEffects(cr, null).some(e => e.w === 'IN')) v += 2;

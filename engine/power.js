@@ -153,7 +153,7 @@ function calcCob(game, cr, oppV, phase) {
     for (const e of effs) {
       if (!ok(e)) continue;
       const list = e.els === 'all' ? ELEMENTS : e.els;
-      if (e.k === 'mulStr') for (const el of list) strF[el] = (strF[el] || 1) * e.f;
+      if (e.is === 'strengthenRule' && e.multiply) for (const el of list) strF[el] = (strF[el] || 1) * e.multiply;
       if (e.k === 'mulInh') for (const el of list) inhF[el] = (inhF[el] || 1) * e.f;
       if (e.k === 'enhEls') enhF += e.f;
       if (e.k === 'inferno') inferno = true;
@@ -174,14 +174,15 @@ function calcCob(game, cr, oppV, phase) {
     if (phase >= PH.COLLIDE && oppV && oppV.cr && oppV.cr.core)   // Element shifting: "Collide: all the Collider's Water becomes Cold"
       for (const e of rawEffects(oppV.cr, null)) {
         if (!isActive(e, oppV.cr.role, phase)) continue;
-        if (e.k === 'shift' && els[e.from]) { els[e.to] = (els[e.to] || 0) + els[e.from]; els[e.from] = 0; }
-        else if (e.k === 'grant') els[e.el] = (els[e.el] || 0) + (e.n || 1);   // "Collide: the Collider gains Darkness"
-        else if (e.k === 'strip') els[e.el] = 0;                               // "Collide: the Collider loses Fire"
+        if (e.is === 'colliderShift' && els[e.from]) { els[e.to] = (els[e.to] || 0) + els[e.from]; els[e.from] = 0; }
+        else if (e.is === 'colliderGains') els[e.el] = (els[e.el] || 0) + (e.n || 1);   // "Collide: the Collider gains Darkness"
+        else if (e.is === 'colliderLoses') els[e.el] = 0;                               // "Collide: the Collider loses Fire"
       }
     let addPower = 0;
     parts = [];
     for (const e of effs) {
-      if (['mulStr', 'mulInh', 'enhEls', 'inferno'].includes(e.k) && ok(e)) parts.push({ name: e.src.def.name, id: e.src.def.id, note: e.k === 'inferno' ? 'Elements become Fire ×2' : e.k === 'enhEls' ? 'Enhance Elements ×' + e.f : (e.k === 'mulStr' ? 'Strengthen ' : '') + (e.els === 'all' ? 'Elements' : e.els.join('/')) + ' ×' + e.f });
+      if (['mulInh', 'enhEls', 'inferno'].includes(e.k) && ok(e)) parts.push({ name: e.src.def.name, id: e.src.def.id, note: e.k === 'inferno' ? 'Elements become Fire ×2' : e.k === 'enhEls' ? 'Enhance Elements ×' + e.f : (e.els === 'all' ? 'Elements' : e.els.join('/')) + ' ×' + e.f });
+      if (e.is === 'strengthenRule' && e.multiply && ok(e)) parts.push({ name: e.src.def.name, id: e.src.def.id, note: 'Strengthen ' + (e.els === 'all' ? 'Elements' : e.els.join('/')) + ' ×' + e.multiply });
     }
     // the gains quality: { is: 'gains', add: { el: n or a Number } } (sets FORMAT.md, Numbers)
     const refs = (name, spec) => {
@@ -238,15 +239,16 @@ function calcCob(game, cr, oppV, phase) {
       }
     }
     power = ELEMENTS.reduce((a, el) => a + (els[el] || 0), 0) + (els.power || 0) + addPower;
-    const noStr = effs.find(e => e.k === 'noStrElPower' && ok(e));
+    const noStr = effs.find(e => (e.is === 'strengthenRule' && e.noElementPower) && ok(e));
     if (noStr) {
       const lost = ELEMENTS.reduce((a, el) => a + (strEls[el] || 0) * (strF[el] || 1) * (inhF[el] || 1), 0);
       if (lost) { power -= lost; parts.push({ name: noStr.src.def.name, id: noStr.src.def.id, amt: -lost }); }
     }
-    const setEffs = effs.filter(e => e.k === 'set' && ok(e));
+    const setEffs = effs.filter(e => e.is === 'totalPower' && ok(e));
     if (setEffs.length) {
-      power = Math.max(...setEffs.map(e => e.v));
-      const top = setEffs.find(e => e.v === power);
+      const vOf = e => numberOf(e.v, refs);
+      power = Math.max(...setEffs.map(vOf));
+      const top = setEffs.find(e => vOf(e) === power);
       parts.push({ name: top.src.def.name, id: top.src.def.id, set: power });
     }
     const nv = makeView(cr, els, power, oppV);
@@ -258,12 +260,12 @@ function calcCob(game, cr, oppV, phase) {
   return {
     els, power, view, effs, inh, parts,
     structure: ELEMENTS.reduce((a, el) => a + (inh[el] || 0), 0) + (inh.power || 0),
-    unblockable: !effs.some(e => e.k === 'battleRage') && effs.some(e => e.k === 'unblockable' && ok(e)),
-    immovable: effs.some(e => e.k === 'immovable'),
-    unstoppable: effs.some(e => e.k === 'unstoppable'),
+    unblockable: !effs.some(e => e.k === 'battleRage') && effs.some(e => e.is === 'unblockable' && ok(e)),
+    immovable: effs.some(e => e.is === 'immovable'),
+    unstoppable: effs.some(e => e.is === 'unstoppable'),
     parry: effs.some(e => e.k === 'parry' && ok(e)),
-    immuneDestroys: effs.some(e => e.k === 'immune' && e.to === 'destroys' && ok(e)),
-    firstStrike: effs.some(e => e.k === 'firstStrike' && ok(e)),   // Block: if it would be Destroyed by Power vs Power, Deflect instead
+    immuneDestroys: effs.some(e => e.is === 'refuses' && e.to === 'destroy' && ok(e)),
+    firstStrike: effs.some(e => e.is === 'firstStrike' && ok(e)),   // Block: if it would be Destroyed by Power vs Power, Deflect instead
   };
 }
 
@@ -301,7 +303,7 @@ export function selfDestroyed(game, cr) {
   if (!cr.core) return true;
   const r = calc(game, cr, null, PH.PLAY);
   return r.effs.some(e => (e.k === 'selfDestruct' && holds(e.if, r.view, null)) ||
-    (e.k === 'destroyedBy' && e.el && r.view.has(e.el)));
+    (e.is === 'destroyedBy' && e.el && r.view.has(e.el)));
 }
 
 export function collideResult(game, pong, block) {
@@ -315,12 +317,13 @@ export function collideResult(game, pong, block) {
     if (fsOnly && (who === 'pong' ? pd : bd)) break;   // struck first and Destroyed: its Collide Effects never happen
     for (const e of me.effs) {
       const card = e.src.def.id;
-      if (e.k === 'destroys' && holds(e.if, me.view, op.view) && op.immuneDestroys) { notes.push({ k: 'collide', act: 'immune', card, side: who }); continue; }
-      if (e.k === 'destroys' && holds(e.if, me.view, op.view)) {
+      const destroys = e.do === 'destroy' && e.what === 'the Collider';
+      if (destroys && holds(e.if, me.view, op.view) && op.immuneDestroys) { notes.push({ k: 'collide', act: 'immune', card, side: who }); continue; }
+      if (destroys && holds(e.if, me.view, op.view)) {
         if (who === 'pong') bd = bByC = true; else pd = pByC = true;
         notes.push({ k: 'collide', act: 'destroys', card, side: who });
       }
-      if (e.k === 'destroyedBy' && (e.el ? op.view.has(e.el) : holds(e.if, me.view, op.view))) {
+      if (e.is === 'destroyedBy' && (e.el ? op.view.has(e.el) : holds(e.if, me.view, op.view))) {
         if (who === 'pong') pd = pByC = true; else bd = bByC = true;
         notes.push({ k: 'collide', act: 'destroyed', card, side: who });
       }

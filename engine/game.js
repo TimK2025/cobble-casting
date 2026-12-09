@@ -14,7 +14,7 @@ import {
 import { fromChoice, withChoices } from './choices.js';
 import { view } from './view.js';
 import { preview } from './preview.js';
-import { arrivals, immediateResult, replayedCob, runEffect, verbContext } from './verbs.js';
+import { arrivals, effectName, immediateResult, replayedCob, runEffect, verbContext } from './verbs.js';
 
 // the outcomes the play-by-play announces (the others are reported by their own events)
 const ANNOUNCED_OUTCOMES = new Set(['pongDestroyed', 'redirect', 'deflect', 'blockDestroyed', 'both', 'unblockable']);
@@ -151,7 +151,7 @@ export class Game {
     if (this.opts.deckMode === 'rink' && this.opts.rinkPool) {
       // a Rink's own pool (Campaign): a base pool, minus exclusions, plus the Rink's signature cards; its lean is a weighting
       const R = this.opts.rinkPool, w = R.weight || 3, ex = new Set(R.exclude || []);
-      const leans = d => (R.els || []).some(el => (d.fullComp || d.comp).includes(el)) || (EFFECTS[d.id] || []).some(e => (R.kinds || []).includes(e.k));
+      const leans = d => (R.els || []).some(el => (d.fullComp || d.comp).includes(el)) || (EFFECTS[d.id] || []).some(e => (R.kinds || []).includes(effectName(e)));
       const weightOf = d => d.rink ? w : leans(d) ? w : 1;
       const pick = (bag, n) => bag.map(d => [d, Math.pow(this.rng(), 1 / weightOf(d))]).sort((a, b) => b[1] - a[1]).slice(0, n).map(x => x[0]);
       const sig = CARD_DATA.filter(d => d.rink === R.id);
