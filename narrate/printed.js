@@ -48,7 +48,7 @@ const REF = {
   cardsInThisCob: ['{{card}} card in {{thiscreation}} this Cob', 'the cards in {{thiscreation}} this Cob'],
   puckTotalPower: ['{{totalpower}} Total Power of the Puck', "the Puck's {{totalpower}} Total Power"],
   colliderTotalPower: ["{{totalpower}} Total Power of the Collider", "the Collider's {{totalpower}} Total Power"],
-  sharedElements: ['Element in both Cobs', 'the Elements in both Cobs'],
+  sharedElements: ['Element both Cobs have', 'the Elements both Cobs have'],
   banked: ['card in your {{bank}} Bank', 'the cards in your {{bank}} Bank'],
   heldCards: ['{{held}} card in your hand', 'the cards in your {{held}} hand'],
   them: ['of them', 'them'],
@@ -56,9 +56,10 @@ const REF = {
   itsRawPower: ["Raw Power of that card", "that card's Raw Power"],
 };
 // references that name an Element: "{{light}} Light from {{strengthened}} Strengthens"
+// "Element" alone means a kind of Element; counting icons says "icon" (Tim, 2026-12-10: Inferno)
 const REF_EL = {
-  strengthenElements: ['in {{strengthened}} Strengthens', 'from {{strengthened}} Strengthens'],
-  structureElements: ['in its Structure', 'in its Structure'],
+  strengthenElements: ['icon on its {{strengthened}} Strengthens', 'icon on its {{strengthened}} Strengthens'],
+  structureElements: ['icon in its Structure', 'icon in its Structure'],
   colliderElements: ['in the Collider', 'in the Collider'],
 };
 function refOne(n) {
@@ -229,8 +230,8 @@ const QUALITY = {
   colliderGains: e => `The Collider gains ${elWord(e.el)}`,
   colliderLoses: e => `The Collider loses ${elWord(e.el)}`,
   colliderShift: e => `All the Collider's ${elWord(e.from)} becomes ${elWord(e.to)}`,
-  strengthenRule: e => e.noElementPower ? 'Gains no Power from {{strengthened}} Strengthen Elements'
-    : `{{plus}}${e.multiply - 1} matching Element for each {{strengthened}} Strengthen Element`,
+  strengthenRule: e => e.noElementPower ? 'Element icons on its {{strengthened}} Strengthens add no Power'
+    : `{{plus}}${e.multiply - 1} matching Element for each Element icon on its {{strengthened}} Strengthens`,
   destroyed: () => '{{destroy}} Destroyed',
   roleIs: e => `All other Effects are ${e.role === 'pong' ? '{{pong}} Puck' : '{{block}} Block'} Effects`,
   copies: e => e.what === "the Collider's Core" ? "Copies the Collider's {{corecard}} Core" : "Gains all the {{opposing}} Collider's {{continuous}} Always Effects",
