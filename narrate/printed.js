@@ -219,7 +219,7 @@ const QUALITY = {
     const whose = e.for === 'your Pucks' ? 'Your {{pong}} Pucks: ' : e.for === 'your Blocks' ? 'Your {{block}} Blocks: ' : '';
     return whose + gainsAmount(e.add);
   },
-  totalPower: e => `{{totalpower}} Total Power is ${e.v}`,
+  totalPower: e => `{{totalpower}} Total Power = ${e.v}`,
   unblockable: () => '{{unblockable}} Unblockable',
   firstStrike: () => '{{firststrike}} First Strike: its Collide Effects happen first',
   immovable: () => '{{totalpower}} Total Power is the {{opposing}} Collider\'s {{totalpower}} Total Power +1',
