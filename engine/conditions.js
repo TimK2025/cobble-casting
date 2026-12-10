@@ -6,16 +6,23 @@
 //   A Banked card's trigger:       bankRoom (true: its owner's Bank has room)
 //   Any condition:                 not {condition} (holds when that condition doesn't)
 //   The incoming Puck (ifPuck):    has [els] (any) · missing [els] (lacks any) · power n (at least n) · unblockable
-// A list may name a Turning (cosmic, foundational, alchemical) in place of its Elements.
-import { TURNINGS } from '../cards/index.js';
+// A list may name a Turning (cosmic, foundational, alchemical) in place of its Elements, a Realm (magic) or a set
+// (its code, e.g. S1): a Cob carries a Realm or a set when its Core does ("Destroys Magic": Magic-Core Cobs).
+import { TURNINGS, REALMS, SET_CODES, REALM_OF, SET_OF } from '../cards/index.js';
 
 const els = list => list.flatMap(x => TURNINGS[x] || [x]);
+// does this Cob's view carry x: an Element, or its Core's Realm or set?
+export function carries(view, x) {
+  if (REALMS.includes(x)) return !!view.cr.core && REALM_OF[view.cr.core.def.id] === x;
+  if (SET_CODES.includes(x)) return !!view.cr.core && SET_OF[view.cr.core.def.id] === x;
+  return view.has(x);
+}
 const TESTS = {
-  against: (v, s, o) => !!o && els(v).some(e => o.has(e)),
-  againstAll: (v, s, o) => !!o && els(v).every(e => o.has(e)),
-  except: (v, s, o) => !o || !els(v).some(e => o.has(e)),
-  with: (v, s) => els(v).some(e => s.has(e)),
-  withAll: (v, s) => els(v).every(e => s.has(e)),
+  against: (v, s, o) => !!o && els(v).some(e => carries(o, e)),
+  againstAll: (v, s, o) => !!o && els(v).every(e => carries(o, e)),
+  except: (v, s, o) => !o || !els(v).some(e => carries(o, e)),
+  with: (v, s) => els(v).some(e => carries(s, e)),
+  withAll: (v, s) => els(v).every(e => carries(s, e)),
   boosted: (v, s) => (s.boosts > 0) === v,
   boosts: (v, s) => s.boosts >= v,
   modified: (v, s) => (s.mods > 0) === v,
@@ -36,8 +43,8 @@ export function holds(c, s, o, at = null) {
   return true;
 }
 const PUCK_TESTS = {
-  has: (v, p) => els(v).some(e => p.view.has(e)),
-  missing: (v, p) => els(v).some(e => !p.view.has(e)),
+  has: (v, p) => els(v).some(e => carries(p.view, e)),
+  missing: (v, p) => els(v).some(e => !carries(p.view, e)),
   power: (v, p) => p.power >= v,
   unblockable: (v, p, g) => !!g.puckUnblockable() === v,
 };
@@ -48,5 +55,8 @@ export function puckHolds(c, p, g) {
   for (const k in c) { const t = PUCK_TESTS[k]; if (!t) throw new Error(`unknown Puck condition: ${k}`); if (!t(c[k], p, g)) return false; }
   return true;
 }
+// a condition every Cob with a Core meets: "against" naming every Realm there is ("Destroys Magic" while every card is
+// Magic); a player sizing up a card can count it as no condition at all
+export const meetsAnyCore = c => !!c && Object.keys(c).length === 1 && Array.isArray(c.against) && REALMS.every(r => c.against.includes(r));
 // "If Boosted" alone: the payoff a Boost-target test lifts
 export const isIfBoosted = c => !!c && c.boosted === true && Object.keys(c).length === 1;

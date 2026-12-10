@@ -8,6 +8,7 @@ import {
 } from '../engine/power.js';
 import { ARENA_SEAT, bankCob, bankDecode, hasBankFx, isBankCode } from '../engine/bank.js';
 import { predictOutcome } from '../engine/preview.js';
+import { meetsAnyCore } from '../engine/conditions.js';
 import { SMART } from './smart.js';
 const OUT_RANK = { pongDestroyed: 4, redirect: 3, deflect: 2, both: 2, blockDestroyed: 0, unblockable: 0 };
 export const AI = {
@@ -41,7 +42,7 @@ export const AI = {
     let v = r.power > 0 ? 7 * Math.log2(1 + r.power) : r.power;
     if (r.unblockable) v += 7;
     for (const e of r.effs.concat(rawEffects(cr, null).filter(e => e.w === 'CC' || e.w === 'PC'))) {
-      if ((e.do === 'destroy' && e.what === 'the Collider' && !isTrigger(e))) v += e.if ? 1.5 : 4;
+      if ((e.do === 'destroy' && e.what === 'the Collider' && !isTrigger(e))) v += e.if && !meetsAnyCore(e.if) ? 1.5 : 4;
       if (e.is === 'unstoppable') v += 5;
       if (e.w === 'before:destroyed' && e.instead && e.role === 'pong') v += 3;
     }

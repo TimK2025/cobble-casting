@@ -8,7 +8,7 @@
 //
 // Tuning a phrase means editing its template here; every card that uses it changes with it.
 // ---------------------------------------------------------------------------
-import { TURNINGS } from '../cards/index.js';
+import { TURNINGS, REALMS, SETS } from '../cards/index.js';
 import { TRIGGERS } from '../engine/verbs.js';
 
 // ---- words for things ------------------------------------------------------------------------------------------
@@ -16,7 +16,8 @@ const EL_WORD = { light: 'Light', darkness: 'Darkness', space: 'Space', time: 'T
   fire: 'Fire', water: 'Water', life: 'Life', mind: 'Mind', cold: 'Cold', fate: 'Fate', power: 'Raw Power' };
 const TURNING_WORD = { cosmic: 'Cosmic', foundational: 'Foundational', alchemical: 'Alchemical' };
 // an Element (or a Turning) as icon + word
-export const elWord = k => TURNINGS[k] ? `${TURNING_WORD[k] || k} (${elList(TURNINGS[k], 'or')})` : `{{${k}}} ${EL_WORD[k] || k}`;
+const SET_NAME = Object.fromEntries(SETS.map(s => [s.code, s.name]));
+export const elWord = k => REALMS.includes(k) ? `{{${k}}} ${k[0].toUpperCase() + k.slice(1)}` : SET_NAME[k] ? `${SET_NAME[k]}` : TURNINGS[k] ? `${TURNING_WORD[k] || k} (${elList(TURNINGS[k], 'or')})` : `{{${k}}} ${EL_WORD[k] || k}`;
 // a list of Elements: "{{fire}} Fire or {{cold}} Cold"; join 'or' (any of them) or '&' (all of them)
 export function elList(list, join = 'or') {
   const w = list.map(elWord);
@@ -28,6 +29,14 @@ const plural = (n, one, many) => (n === 1 ? one : many);
 // where cards come from
 const FROM = { deck: 'the {{deck}} deck', discards: 'the {{discarddeck}} discards', collection: 'your Collection',
   hand: 'your {{held}} hand', bank: 'your {{bank}} Bank', them: 'them' };
+// cards from a source, counted: [one, many] ("a {{discarddeck}} Discard", "2 {{discarddeck}} Discards")
+const CARDS_FROM = { deck: ['{{deck}} Deck card', '{{deck}} Deck cards'], discards: ['{{discarddeck}} Discard', '{{discarddeck}} Discards'],
+  bank: ['{{bank}} Banked card', '{{bank}} Banked cards'], collection: ['Collected card', 'Collected cards'], hand: ['{{held}} held card', '{{held}} held cards'] };
+export function cardsFrom(from, n = 1) {
+  const w = CARDS_FROM[from] || [`card from ${FROM[from] || from}`, `cards from ${FROM[from] || from}`];
+  if (typeof n === 'object') return `${w[1]}, ${countWords(n)}`;
+  return n === 1 ? `${/^[{AEIOU]/.test(w[0]) && !w[0].startsWith('{') ? 'an' : 'a'} ${w[0]}` : `${n} ${w[1]}`;
+}
 // the three Modifier slots, as the action that fills one
 const SLOT_ACTION = { boost: ['{{boostaction}}', 'Boost'], strengthen: ['{{strengthenaction}}', 'Strengthen'], enhance: ['{{enhanceaction}}', 'Enhance'] };
 // Number references: [one of them ("for each …", "1 per …"), all of them ("up to …")]
@@ -78,7 +87,7 @@ const COND = {
   boosts: v => ['pre', `With ${v}+ {{boosts}} Boosts`],
   modified: v => ['pre', v ? 'With {{modifiers}} Modifiers' : 'Without {{modifiers}} Modifiers'],
   unmodified: v => ['pre', v ? 'Without {{modifiers}} Modifiers' : 'With {{modifiers}} Modifiers'],
-  unstrengthened: v => ['pre', v ? 'If no {{strengthened}} Strengthens' : 'If {{strengthened}} Strengthened'],
+  unstrengthened: v => ['pre', v ? 'Without {{strengthened}} Strengthens' : 'With {{strengthened}} Strengthens'],
   strengthenedWith: v => ['pre', `With ${elList(v)} from {{strengthened}} Strengthens`],
   core: v => ['pre', v ? 'If {{thiscard}} this card is the {{corecard}} Core' : 'If {{thiscard}} this card is not the {{corecard}} Core'],
   bankRoom: () => null, // banking always needs room; the Bank's own rule says so
@@ -108,7 +117,6 @@ function conds(c, table = COND, skip = []) {
 // ---- verbs -----------------------------------------------------------------------------------------------------
 // each takes the step and returns its phrase; a chain is "A, B, then C"
 function placeVerb(e) { return e.to ? `${SLOT_ACTION[e.to][0]} ${SLOT_ACTION[e.to][1]}` : '{{place}} Place'; }
-const times = n => n == null || n === 1 ? '' : typeof n === 'number' ? ` ×${n}` : `, ${countWords(n)}`;
 const VERB = {
   destroy: e => ({ 'the Collider': '{{destroy}} Destroys the Collider', 'the Puck': '{{destroy}} Destroys the {{pong}} Puck',
     both: '{{destroy}} Destroys both the {{pong}} Puck & {{thiscreation}} this Cob', 'this Cob': '{{destroy}} Destroys {{thiscreation}} this Cob' }[e.what || 'the Collider']),
@@ -123,7 +131,7 @@ const VERB = {
       return `${v} using all ${whose} cards${e.with ? ' with ' + elList(e.with) : ''}`;
     }
     if (e.from === 'them') return `${v} using ${e.with ? 'any of them with ' + elList(e.with) : 'the other'}`;
-    return `${v} from ${FROM[e.from] || e.from}${times(e.n)}`;
+    return `${v} with ${cardsFrom(e.from, e.n ?? 1)}`;
   },
   remove: e => {
     const what = { 'all Modifiers': 'all {{modifiers}} Modifiers', 'a Boost': 'a {{boosts}} Boost', 'this card': '{{thiscard}} this card',
@@ -147,8 +155,8 @@ const VERB = {
   },
   pull: e => {
     const who = e.who === 'another player' ? '{{player}} Another player of your choosing: ' : '';
-    const src = Array.isArray(e.from) ? `from ${e.from.map(f => FROM[f] || f).join(', ').replace(/, ([^,]*)$/, ' or $1')} (your choice)` : `from ${FROM[e.from] || e.from}`;
-    return typeof e.n === 'object' ? `${who}{{pull}} Pull ${src}, ${countWords(e.n)}` : `${who}{{pull}} Pull ${e.n ?? 1} ${src}`;
+    if (Array.isArray(e.from)) return `${who}{{pull}} Pull ${listWords(e.from.map(f => cardsFrom(f, e.n ?? 1)), 'or')} (your choice)`;
+    return `${who}{{pull}} Pull ${cardsFrom(e.from, e.n ?? 1)}`;
   },
   draw: e => e.what === 'this card' ? '{{draw}} Draw {{thiscard}} this card into your hand'
     : `{{draw}} Draw ${countWords(e.n ?? 1)}${e.from && e.from !== 'deck' ? ' from ' + (FROM[e.from] || e.from) : ''}`,
@@ -177,7 +185,8 @@ function chain(e) {
     }
     words.push(verbPhrase(s));
   }
-  return words.length < 2 ? words[0] : words.slice(0, -1).join(', ') + ', then ' + words[words.length - 1];
+  if (words.length > 1) for (let i = 0; i < words.length; i++) words[i] = words[i].replace('{{destroy}} Destroys', '{{destroy}} Destroy');
+  return words.join(', then ');
 }
 function verbPhrase(s) {
   if (!VERB[s.do]) return `${s.do} ?`;
@@ -219,9 +228,9 @@ const QUALITY = {
   colliderLoses: e => `The Collider loses ${elWord(e.el)}`,
   colliderShift: e => `All the Collider's ${elWord(e.from)} becomes ${elWord(e.to)}`,
   strengthenRule: e => e.noElementPower ? 'Gains no Power from {{strengthened}} Strengthen Elements'
-    : `Each {{strengthened}} Strengthen Element counts ${e.multiply} times`,
+    : `{{plus}}${e.multiply - 1} matching Element for each {{strengthened}} Strengthen Element`,
   destroyed: () => '{{destroy}} Destroyed',
-  roleIs: e => `All its Effects are ${e.role === 'pong' ? '{{pong}} Puck' : '{{block}} Block'} Effects`,
+  roleIs: e => `All other Effects are ${e.role === 'pong' ? '{{pong}} Puck' : '{{block}} Block'} Effects`,
   copies: e => e.what === "the Collider's Core" ? "Copies the Collider's {{corecard}} Core" : "Gains all the {{opposing}} Collider's {{continuous}} Always Effects",
   onlySlots: e => `Cannot have {{modifiers}} Modifiers except ${listWords(e.slots.map(s => SLOT_ACTION[s][1] + 's'), 'and')}`,
 };
@@ -241,13 +250,13 @@ export function lineType(e) {
 const OTHER_COB = { block: 'the {{pong}} Puck', pong: 'the {{block}} Block' };
 const TRIG = {
   'after:destroyed': e => ['When', '{{destroy}} Destroyed', e.by === 'the Collider' ? ' by the Collider' : ''],
-  'before:destroyed': e => ['When it would be', '{{destroy}} Destroyed', e.during === 'pvp' ? ' in {{powerVPower}} Power vs Power' : ''],
+  'before:destroyed': e => ['When this would be', '{{destroy}} Destroyed', e.during === 'pvp' ? ' in {{powerVPower}} Power vs Power' : ''],
   'after:destroying': e => ['After', '{{destroy}} Destroying', ' ' + (OTHER_COB[e.role] || 'the Collider')],
-  'before:destroying': e => ['When it would', '{{destroy}} Destroy', ' ' + (OTHER_COB[e.role] || 'the Collider')],
-  'before:redirecting': e => ['When it would', '{{redirect}} Redirect', ' ' + (OTHER_COB[e.role] || 'the Collider')],
+  'before:destroying': e => ['When this would', '{{destroy}} Destroy', ' ' + (OTHER_COB[e.role] || 'the Collider')],
+  'before:redirecting': e => ['When this would', '{{redirect}} Redirect', ' ' + (OTHER_COB[e.role] || 'the Collider')],
   'after:redirected': () => ['When', '{{redirect}} Redirected', ''],
   'after:deflected': () => ['When', '{{deflect}} Deflected', ''],
-  WD: () => ['When it would be', '{{destroy}} Destroyed', ''],
+  WD: () => ['When this would be', '{{destroy}} Destroyed', ''],
   KR: () => ['When', 'Revealed by a bank shot', ''],
 };
 const ON = { rallyStart: '{{lead-rallystart}} On Rally Start', receiving: '{{lead-receive}} On Receive', service: '{{lead-service}} On Service',

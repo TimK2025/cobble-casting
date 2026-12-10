@@ -5,6 +5,7 @@
 // ---------------------------------------------------------------------------
 import { PH, calc, cardsOf, isTrigger, rawEffects, selfDestroyed } from '../engine/power.js';
 import { predictOutcome } from '../engine/preview.js';
+import { meetsAnyCore } from '../engine/conditions.js';
 import { AI } from './basic.js';
 export const SMART = {
   // its own random stream, so it never disturbs the game's dealing. Seeded from what is on the table (pile and hand
@@ -60,7 +61,7 @@ export const SMART = {
       for (const t of targets) best = Math.max(best, SMART.evAgainst(game, me, t.id, r.power, r.unblockable, t.s));
       let v = best;
       for (const e of r.effs.concat(rawEffects(cr, null).filter(e => e.w === 'CC' || e.w === 'PC'))) {
-        if ((e.do === 'destroy' && e.what === 'the Collider' && !isTrigger(e))) v += e.if ? 1 : 3;
+        if ((e.do === 'destroy' && e.what === 'the Collider' && !isTrigger(e))) v += e.if && !meetsAnyCore(e.if) ? 1 : 3;
         if (e.is === 'unstoppable') v += 3;
         if (e.w === 'before:destroyed' && e.instead && e.role === 'pong') v += 2;
       }

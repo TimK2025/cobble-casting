@@ -12,11 +12,18 @@ export const STD_T1_RARITY = {};
 export const STANDARD_RECIPE = (SETS.find(s => s.recipe) || {}).recipe || null;
 // [card: [fx lines], [Effects]]: every line and Effect of the Bank overlay exists only in Bank games (setBankCards)
 export const BANK_CARDS = {};
+// each card's Realm and set, by card id; a condition's list may name a Realm (lower case, e.g. magic) or a set code
+export const REALM_OF = {};
+export const SET_OF = {};
+export const REALMS = [...new Set(SETS.map(s => (s.realm || '').toLowerCase()).filter(Boolean))];
+export const SET_CODES = SETS.filter(s => s.kind !== 'overlay').map(s => s.code);
 for (const set of SETS) {
   if (set.kind === 'overlay') { for (const c of set.cards) BANK_CARDS[c.id] = [c.fx, c.effects]; continue; }
   for (const c of set.cards) {
     const d = {}; for (const k in c) if (!VISUAL_ONLY.includes(k)) d[k] = c[k];
     CARD_DATA.push(d);
+    REALM_OF[c.id] = (set.realm || '').toLowerCase();
+    SET_OF[c.id] = set.code;
     if (c.art) ART[c.id] = c.art;
     if (c.flavor !== undefined) FLAVOR[c.id] = c.flavor;
     if (c.standardRarity) STD_T1_RARITY[c.name] = c.standardRarity;

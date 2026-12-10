@@ -5,7 +5,7 @@
 // database); a card, a set or all changes export in the sets repository's format, and the sets repository's
 // tools/import-my-cards.mjs applies them there.
 // ---------------------------------------------------------------------------
-import { SETS, SETS_SOURCE, ELEMENTS, TURNINGS, EFFECTS, BANK_CARDS, ART, FLAVOR, ICONS } from '../cards/index.js';
+import { SETS, SETS_SOURCE, ELEMENTS, TURNINGS, REALMS, SET_CODES, EFFECTS, BANK_CARDS, ART, FLAVOR, ICONS } from '../cards/index.js';
 import { CONDITION_KEYS, PUCK_CONDITION_KEYS } from '../engine/conditions.js';
 import { QUALITIES, VERBS } from '../engine/verbs.js';
 import { NUMBER_REFS, isNumber } from '../engine/numbers.js';
@@ -27,7 +27,7 @@ const COND_VALUE = { against: 'els', againstAll: 'els', except: 'els', with: 'el
 const COND_WORDS = { against: 'against', againstAll: 'against all of', except: 'except against', with: 'with', withAll: 'with all of', strengthenedWith: 'Strengthened with',
   boosts: 'with at least N Boosts', boosted: 'if Boosted', modified: 'if modified', unmodified: 'if unmodified', unstrengthened: 'if not Strengthened', core: 'if this card is the Core',
   has: 'Puck has', missing: 'Puck lacks', power: 'Puck power at least', unblockable: 'Puck is Unblockable' };
-const EL_NAMES = [...ELEMENTS, ...Object.keys(TURNINGS)];
+const EL_NAMES = [...ELEMENTS, ...Object.keys(TURNINGS), ...REALMS, ...SET_CODES];
 
 // gains: "Adds" holds the amounts, "For each" the Number they count (a reference, with an Element for some)
 const EL_REFS = ['structureElements', 'colliderElements', 'strengthenElements'];
@@ -70,7 +70,7 @@ const allIds = () => { const ids = [...ORIGINAL.keys()]; for (const m of [MINE, 
 // ---- checks ----------------------------------------------------------------------------------------------------
 function checkList(v, where, out) {
   if (!Array.isArray(v)) { out.push(['err', `${where}: a list of Elements, e.g. ["fire", "cold"]`]); return; }
-  for (const x of v) if (!EL_NAMES.includes(x)) out.push(['err', `${where}: "${x}" is not an Element or Turning`]);
+  for (const x of v) if (!EL_NAMES.includes(x)) out.push(['err', `${where}: "${x}" is not an Element, Turning, Realm or set`]);
 }
 function checkCond(c, keys, where, out) {
   if (c === undefined) return;
