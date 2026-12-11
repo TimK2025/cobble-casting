@@ -59,7 +59,7 @@ details { margin-top: 6px; font-size: 12px; } pre { white-space: pre-wrap; font-
 .fxk { font-size: 10px; background: #eee; padding: 1px 3px; border-radius: 3px; }
 .lt { grid-column: 2; font-size: 11px; color: #8a7b84; margin-top: -3px; }
 .ic { display: inline-block; background-position: center; background-size: contain; background-repeat: no-repeat; }
-.fxt .ic { height: .8em; width: calc(.8em * var(--ar, 1)); vertical-align: -.05em; }
+.fxt .ic { height: .716em; width: calc(.716em * var(--ar, 1)); vertical-align: 0; }   /* cap height, as on the cards */
 .fxt .ix-light, .fxt .ix-darkness, .fxt .ix-space, .fxt .ix-time, .fxt .ix-force, .fxt .ix-earth, .fxt .ix-air, .fxt .ix-fire, .fxt .ix-water, .fxt .ix-life, .fxt .ix-mind, .fxt .ix-cold, .fxt .ix-fate, .fxt .ix-power, .fxt .ix-anyelement, .fxt .ix-totalpower, .fxt .ix-magic { height: 1.1em; width: calc(1.1em * var(--ar, 1)); vertical-align: -.2em; }
 .ic-txt { font-size: 11px; background: #eee; border-radius: 3px; padding: 0 3px; }
 .ew-light { color: #7a5c00; } .ew-darkness { color: #26232c; } .ew-space { color: #585e74; } .ew-time { color: #7d5a0d; } .ew-force { color: #a8460a; }
