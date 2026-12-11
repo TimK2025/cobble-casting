@@ -40,7 +40,7 @@ function verbRefs(x) {
       case 'banked': return (g.players[x.pid].bank || []).length;
       case 'them': return x.them.length;
       case 'removed': return x.removed.length;
-      case 'itsRawPower': return x.it ? x.it.def.base : 0;
+      case 'itsPower': return x.it ? x.it.def.base : 0;
       case 'puckTotalPower': if (x.puckPower) return x.puckPower(); break;
     }
     throw new Error(`the Number reference ${name} isn't readable here yet`);

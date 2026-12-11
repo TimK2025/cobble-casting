@@ -9,7 +9,7 @@ export const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': 
 export const EL_LABEL = { light: 'Light', darkness: 'Darkness', space: 'Space', time: 'Time', force: 'Force', earth: 'Earth', air: 'Air', fire: 'Fire', water: 'Water', life: 'Life', mind: 'Mind', cold: 'Cold', fate: 'Fate', power: 'Raw Power' };
 // Tim's own icon art (assets.css holds one class per icon: .ix-<key>)
 export const TOK_LABEL = {
-  anyelement: ['Any Element', ''], totalpower: ['Total Power', 'Raw Power plus every Element in the Cob'], augment: ['Augment', ''], block: ['Block', 'The Cob sent to stop a Puck'], blockcollide: ['Block · Collide', 'Works when the Block collides'],
+  anyelement: ['Any Element', ''], totalpower: ['Total Power', 'All the Cob\'s Power: every Element and Raw Power'], augment: ['Augment', ''], block: ['Block', 'The Cob sent to stop a Puck'], blockcollide: ['Block · Collide', 'Works when the Block collides'],
   blockcollidetriggered: ['Block · Collide · Trigger', ''], blocktriggered: ['Block · Trigger', ''], boost: ['Boost', 'Face-down Modifier'],
   boostaction: ['Boost', 'Place face-down as a Boost'], boostedenhance: ['Boosted Enhance', ''], boosts: ['Boosts', 'Face-down Modifiers'], card: ['Card', ''],
   collect: ['Collect', 'Take into your Collection'], collide: ['Collide', 'The moment of impact'], collideAdvantage: ['Collide', 'Spells Collide'], conditionarrow: ['Then', ''],

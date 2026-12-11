@@ -31,7 +31,7 @@ const EL_NAMES = [...ELEMENTS, ...Object.keys(TURNINGS), ...REALMS, ...SET_CODES
 
 // gains: "Adds" holds the amounts, "For each" the Number they count (a reference, with an Element for some)
 const EL_REFS = ['structureElements', 'colliderElements', 'strengthenElements'];
-const GAIN_COUNTS = [...NUMBER_REFS.filter(r => r !== 'puckTotalPower' && r !== 'them' && r !== 'removed' && r !== 'itsRawPower'), ...EL_REFS.flatMap(r => ELEMENTS.map(e => `${r}:${e}`))];
+const GAIN_COUNTS = [...NUMBER_REFS.filter(r => r !== 'puckTotalPower' && r !== 'them' && r !== 'removed' && r !== 'itsPower'), ...EL_REFS.flatMap(r => ELEMENTS.map(e => `${r}:${e}`))];
 function gainsSplit(e) {
   const vals = Object.entries(e.add || {}), num = vals.map(([, v]) => v).find(isNumber);
   return { amounts: vals.map(([k, v]) => [k, isNumber(v) ? (v.mul == null ? 1 : v.mul) : v]), per: num ? num.of + (num.el ? ':' + num.el : '') : '' };

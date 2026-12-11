@@ -53,7 +53,7 @@ const REF = {
   heldCards: ['{{held}} card in your hand', 'the cards in your {{held}} hand'],
   them: ['of them', 'them'],
   removed: ['card Removed', 'the cards Removed'],
-  itsRawPower: ["Raw Power of that card", "that card's Raw Power"],
+  itsPower: ["Power of that card", "that card's Power"],
 };
 // references that name an Element: "{{light}} Light from {{strengthened}} Strengthens"
 // "Element" alone means a kind of Element; counting icons says "icon" (Tim, 2026-12-10: Inferno)
@@ -70,7 +70,7 @@ const refAll = n => typeof n === 'number' ? String(n) : REF_EL[n.of] ? `the Elem
 // a count: 3, or "1 per 3 {{totalpower}} Total Power of the Puck (up to the cards in {{thiscreation}} this Cob)"
 export function countWords(n) {
   if (typeof n === 'number') return String(n);
-  if (n.of === 'itsRawPower') return `as many as ${refAll(n)}`;
+  if (n.of === 'itsPower') return `as many as ${refAll(n)}`;
   const per = `${n.mul || 1} per ${n.div ? n.div + ' ' : ''}${refOne(n)}`;
   return per + (n.max != null ? ` (up to ${refAll(n.max)})` : '') + (n.min != null ? ` (at least ${refAll(n.min)})` : '');
 }

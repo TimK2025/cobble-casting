@@ -31,7 +31,7 @@ export const INTERPRETATIONS = [
   ['Silence', '"Receiver cannot React" means no Block is played, so the Receiver Takes the Hit.'],
   ['Time Skip', 'Skipping Collide Effects also drops Collide-only Effects from Power vs Power.'],
   ['Deflect target', 'The other player with the most Collected cards plus cards in hand; ties go to the one closest to the Receiver\'s left.'],
-  ['Face-down cards', 'Count as cards in the Cob but contribute no Elements, Power or Effects.'],
+  ['Face-down cards', 'Count as cards in the Cob but contribute no Power (no Elements, no Raw Power) and no Effects.'],
   ['Immovable vs. Unstoppable', 'Immovable is applied first, then Unstoppable — so Unstoppable wins the tie.'],
 ];
 

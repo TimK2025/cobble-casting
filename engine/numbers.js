@@ -6,7 +6,7 @@
 // the Strengthens' Elements).
 export const NUMBER_REFS = ['puckTotalPower', 'colliderTotalPower', 'cardsInThisCob', 'boosts', 'modifiers', 'strengthens',
   'enhances', 'strengthenElements', 'structureElements', 'colliderElements', 'sharedElements', 'banked', 'heldCards', 'them',
-  'removed', 'itsRawPower'];
+  'removed', 'itsPower'];
 export const isNumber = v => !!v && typeof v === 'object' && typeof v.of === 'string';
 
 export function numberOf(spec, refs) {
