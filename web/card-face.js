@@ -28,6 +28,7 @@ export const TOK_LABEL = {
   'lead-rallystart': ['On Rally Start', ''], 'lead-service': ['On Service', 'The start of your serve'], 'lead-touch': ['On Touch', 'When the Puck is sent'],
   'lead-receive': ['On Receive', 'Set to receive'], 'lead-takehit': ['On Take the Hit', ''], firststrike: ['First Strike', 'Its Collide Effects happen first'], effect: ['Effect', ''],
   'step-firststrike': ['First Strike Effects', 'Collide, step 1'], 'step-effects': ['Collide Effects', 'Collide, step 2'], 'step-pvp': ['Power vs Power', 'Collide, step 3'], unblockable: ['Unblockable', 'Can\'t be Blocked'], witharrow: ['With', ''], withoutarrow: ['Without', ''],
+  gains: ['Gains', 'Has this state while it applies'], loses: ['Loses', 'Cannot have this state'],
   bank: ['Bank'], 'ctx-always-bank': ['Bank · Always'], 'ctx-triggered-bank': ['Bank · Triggered'],
 };
 export const ic = (el, cls = '') => {
