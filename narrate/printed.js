@@ -86,8 +86,8 @@ const COND = {
   withAll: v => ['pre', `With ${v.length === 2 ? 'both ' : 'all of '}${elList(v, '&')}`],
   boosted: v => ['pre', v ? 'If {{boosts}} Boosted' : 'If not {{boosts}} Boosted'],
   boosts: v => ['pre', `With ${v}+ {{boosts}} Boosts`],
-  modified: v => ['pre', v ? 'With {{modifiers}} Modifiers' : 'Without {{modifiers}} Modifiers'],
-  unmodified: v => ['pre', v ? 'Without {{modifiers}} Modifiers' : 'With {{modifiers}} Modifiers'],
+  modified: v => ['pre', v ? 'With any {{modifiers}} Modifier' : 'Without {{modifiers}} Modifiers'],
+  unmodified: v => ['pre', v ? 'Without {{modifiers}} Modifiers' : 'With any {{modifiers}} Modifier'],
   unstrengthened: v => ['pre', v ? 'Without {{strengthened}} Strengthens' : 'With {{strengthened}} Strengthens'],
   strengthenedWith: v => ['pre', `With ${elList(v)} from {{strengthened}} Strengthens`],
   core: v => ['pre', v ? 'If {{thiscard}} this card is the {{corecard}} Core' : 'If {{thiscard}} this card is not the {{corecard}} Core'],
@@ -214,6 +214,7 @@ function gainsAmount(add) {
   for (const [ref, g] of per) out.push(`{{plus}}${g.ic} ${named(g.keys)} for each ${ref}`);
   return out.join(' and ');
 }
+const STATES = ['unblockable', 'firstStrike'];
 const QUALITY = {
   gains: e => {
     if (e.matching) return `With exactly one of ${elList(e.matching)}, {{plus}}${e.add.matching} more of that Element`;
@@ -289,6 +290,8 @@ export function printedLine(group) {
   if (e.do) body = chain(e);
   else if (destroyedByFoldsIf(e)) body = `{{destroy}} Destroyed by ${elList(e.if.against)}`;
   else body = QUALITY[e.is] ? QUALITY[e.is](e) : `${e.is} ?`;
+  // a state held only while a condition holds is gained (Tim, 2026-12-11; an icon pair will replace the word)
+  if (STATES.includes(e.is) && (pre.length || post.length)) body = 'gains ' + body;
   const instead = e.instead || e.w === 'WD';
   if (instead) body = e.then ? 'instead ' + body : body + ' instead';
   const bits = [lead(group), ...pre].filter(Boolean);
