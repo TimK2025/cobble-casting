@@ -210,14 +210,14 @@ function gainsAmount(add) {
     else { const key = refOne(v); if (!per.has(key)) per.set(key, []); per.get(key).push([k, v.mul || 1]); }
   }
   const out = [];
-  if (fixed.length) out.push(`{{plus}}${each(fixed)}`);
-  for (const [ref, parts] of per) out.push(`{{plus}}${each(parts)} for each ${ref}`);
+  if (fixed.length) out.push(`{{plus}} ${each(fixed)}`);
+  for (const [ref, parts] of per) out.push(`{{plus}} ${each(parts)} for each ${ref}`);
   return 'Adds ' + out.join(' and ');
 }
 const STATES = ['unblockable', 'firstStrike'];
 const QUALITY = {
   gains: e => {
-    if (e.matching) return `With exactly one of ${elList(e.matching)}, Adds {{plus}}${e.add.matching} more of that Element`;
+    if (e.matching) return `With exactly one of ${elList(e.matching)}, Adds {{plus}} ${e.add.matching} more of that Element`;
     const whose = e.for === 'your Pucks' ? 'Your {{pong}} Pucks: ' : e.for === 'your Blocks' ? 'Your {{block}} Blocks: ' : '';
     return whose + gainsAmount(e.add);
   },
