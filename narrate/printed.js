@@ -227,13 +227,13 @@ const QUALITY = {
   immovable: () => '{{totalpower}} Total Power is the Collider\'s {{totalpower}} Total Power +1',
   unstoppable: () => "In {{powerVPower}} Power vs Power, {{totalpower}} Total Power is always at least 1 higher than the Collider's",
   refuses: e => ({ destroy: 'Immune to {{destroy}} Destroys', unblockable: '{{loses}} Loses {{unblockable}} Unblockable' }[e.to] || `Immune to ${e.to}`),
-  destroyedBy: e => `{{destroy}} Destroyed by ${e.el ? elWord(e.el) : 'the Collider'}`,
+  destroyedBy: e => `This is {{destroy}} Destroyed by ${e.el ? elWord(e.el) : 'the Collider'}`,
   colliderGains: e => `The Collider gains ${elWord(e.el)}`,
   colliderLoses: e => `The Collider loses ${elWord(e.el)}`,
   colliderShift: e => `All the Collider's ${elWord(e.from)} becomes ${elWord(e.to)}`,
   strengthenRule: e => e.noElementPower ? 'Element icons on its {{strengthened}} Strengthens add no Power'
     : `{{plus}}${e.multiply - 1} matching Element for each Element icon on its {{strengthened}} Strengthens`,
-  destroyed: () => '{{destroy}} Destroyed',
+  destroyed: () => 'This is {{destroy}} Destroyed',
   roleIs: e => `All other Effects are ${e.role === 'pong' ? '{{pong}} Puck' : '{{block}} Block'} Effects`,
   copies: e => e.what === "the Collider's Core" ? "Copies the Collider's {{corecard}} Core" : "Gains all the Collider's {{continuous}} Always Effects",
   onlySlots: e => `Cannot have {{modifiers}} Modifiers except ${listWords(e.slots.map(s => SLOT_ACTION[s][1] + 's'), 'and')}`,
@@ -253,13 +253,13 @@ export function lineType(e) {
 // trigger leads: [lead, event, object]; merged triggers join their events ("When Redirected or Deflected")
 const OTHER_COB = { block: 'the {{pong}} Puck', pong: 'the {{block}} Block' };
 const TRIG = {
-  'after:destroyed': e => ['When', '{{destroy}} Destroyed', e.by === 'the Collider' ? ' by the Collider' : ''],
+  'after:destroyed': e => ['When this is', '{{destroy}} Destroyed', e.by === 'the Collider' ? ' by the Collider' : ''],
   'before:destroyed': e => ['When this would be', '{{destroy}} Destroyed', e.during === 'pvp' ? ' in {{powerVPower}} Power vs Power' : ''],
   'after:destroying': e => ['After', '{{destroy}} Destroying', ' ' + (OTHER_COB[e.role] || 'the Collider')],
   'before:destroying': e => ['When this would', '{{destroy}} Destroy', ' ' + (OTHER_COB[e.role] || 'the Collider')],
   'before:redirecting': e => ['When this would', '{{redirect}} Redirect', ' ' + (OTHER_COB[e.role] || 'the Collider')],
-  'after:redirected': () => ['When', '{{redirect}} Redirected', ''],
-  'after:deflected': () => ['When', '{{deflect}} Deflected', ''],
+  'after:redirected': () => ['When this is', '{{redirect}} Redirected', ''],
+  'after:deflected': () => ['When this is', '{{deflect}} Deflected', ''],
   WD: () => ['When this would be', '{{destroy}} Destroyed', ''],
   KR: () => ['When', 'Revealed by a bank shot', ''],
 };
@@ -288,7 +288,7 @@ export function printedLine(group) {
   const pre = [...c.pre, ...pc.pre], post = [...c.post, ...pc.post];
   let body;
   if (e.do) body = chain(e);
-  else if (destroyedByFoldsIf(e)) body = `{{destroy}} Destroyed by ${elList(e.if.against)}`;
+  else if (destroyedByFoldsIf(e)) body = `This is {{destroy}} Destroyed by ${elList(e.if.against)}`;
   else body = QUALITY[e.is] ? QUALITY[e.is](e) : `${e.is} ?`;
   // a state held only while a condition holds is gained (Tim, 2026-12-11; an icon pair will replace the word)
   if (STATES.includes(e.is) && (pre.length || post.length)) body = '{{gains}} Gains ' + body;
@@ -297,7 +297,7 @@ export function printedLine(group) {
   const bits = [lead(group), ...pre].filter(Boolean);
   const head = bits.map((b, i) => (i ? lcFirst(b) : b)).join(', ');
   const opt = e.optional || e.w === 'OP' ? '{{optional}} Optional: ' : '';
-  let text = (head ? head + ', ' : '') + opt + body;
+  let text = (head ? head + ', ' : '') + opt + (head || opt ? body.replace(/^This /, 'this ') : body);
   if (post.length) text += ', ' + post.join(', ');
   return ucFirst(text) + (text.endsWith('}}') ? '' : '.');
 }
