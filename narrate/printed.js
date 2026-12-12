@@ -201,17 +201,17 @@ function verbPhrase(s) {
 const destroyFoldsIf = e => e.do === 'destroy' && (e.what || 'the Collider') === 'the Collider' && e.if && Object.keys(e.if).length === 1 && (e.if.against || e.if.againstAll);
 
 // ---- qualities -------------------------------------------------------------------------------------------------
-// "{{plus}}{{fire}}{{fire}}{{power}} Fire & Raw Power": the icons count it out, the words name it (Tim, 2026-12-10)
-const named = keys => listWords([...new Set(keys)].map(k => EL_WORD[k] || k), '&');
+// "{{plus}}{{fire}}{{fire}} Fire & {{power}} Raw Power": each Element's icons, then its word (Tim, 2026-12-12)
+const each = parts => listWords(parts.map(([k, n]) => `${icons(k, n)} ${EL_WORD[k] || k}`), '&');
 function gainsAmount(add) {
-  const fixed = [], fixedKeys = [], per = new Map();
+  const fixed = [], per = new Map();
   for (const [k, v] of Object.entries(add)) {
-    if (typeof v === 'number') { fixed.push(icons(k, v)); fixedKeys.push(k); }
-    else { const key = refOne(v); const g = per.get(key) || { ic: '', keys: [] }; g.ic += icons(k, v.mul || 1); g.keys.push(k); per.set(key, g); }
+    if (typeof v === 'number') fixed.push([k, v]);
+    else { const key = refOne(v); if (!per.has(key)) per.set(key, []); per.get(key).push([k, v.mul || 1]); }
   }
   const out = [];
-  if (fixed.length) out.push(`{{plus}}${fixed.join('')} ${named(fixedKeys)}`);
-  for (const [ref, g] of per) out.push(`{{plus}}${g.ic} ${named(g.keys)} for each ${ref}`);
+  if (fixed.length) out.push(`{{plus}}${each(fixed)}`);
+  for (const [ref, parts] of per) out.push(`{{plus}}${each(parts)} for each ${ref}`);
   return out.join(' and ');
 }
 const STATES = ['unblockable', 'firstStrike'];
