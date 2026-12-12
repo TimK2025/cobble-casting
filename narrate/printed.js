@@ -226,7 +226,7 @@ const QUALITY = {
   firstStrike: () => '{{firststrike}} First Strike: its Collide Effects happen first',
   immovable: () => '{{totalpower}} Total Power is the {{opposing}} Collider\'s {{totalpower}} Total Power +1',
   unstoppable: () => "In {{powerVPower}} Power vs Power, {{totalpower}} Total Power is always at least 1 higher than the Collider's",
-  refuses: e => ({ destroy: 'Immune to {{destroy}} Destroys', unblockable: '{{loses}}{{unblockable}} Unblockable' }[e.to] || `Immune to ${e.to}`),
+  refuses: e => ({ destroy: 'Immune to {{destroy}} Destroys', unblockable: '{{loses}} Loses {{unblockable}} Unblockable' }[e.to] || `Immune to ${e.to}`),
   destroyedBy: e => `{{destroy}} Destroyed by ${e.el ? elWord(e.el) : 'the Collider'}`,
   colliderGains: e => `The Collider gains ${elWord(e.el)}`,
   colliderLoses: e => `The Collider loses ${elWord(e.el)}`,
@@ -291,7 +291,7 @@ export function printedLine(group) {
   else if (destroyedByFoldsIf(e)) body = `{{destroy}} Destroyed by ${elList(e.if.against)}`;
   else body = QUALITY[e.is] ? QUALITY[e.is](e) : `${e.is} ?`;
   // a state held only while a condition holds is gained (Tim, 2026-12-11; an icon pair will replace the word)
-  if (STATES.includes(e.is) && (pre.length || post.length)) body = '{{gains}}' + body;
+  if (STATES.includes(e.is) && (pre.length || post.length)) body = '{{gains}} Gains ' + body;
   const instead = e.instead || e.w === 'WD';
   if (instead) body = e.then ? 'instead ' + body : body + ' instead';
   const bits = [lead(group), ...pre].filter(Boolean);
