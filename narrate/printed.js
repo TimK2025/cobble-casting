@@ -212,16 +212,16 @@ function gainsAmount(add) {
   const out = [];
   if (fixed.length) out.push(`{{plus}}${each(fixed)}`);
   for (const [ref, parts] of per) out.push(`{{plus}}${each(parts)} for each ${ref}`);
-  return out.join(' and ');
+  return 'Adds ' + out.join(' and ');
 }
 const STATES = ['unblockable', 'firstStrike'];
 const QUALITY = {
   gains: e => {
-    if (e.matching) return `With exactly one of ${elList(e.matching)}, {{plus}}${e.add.matching} more of that Element`;
+    if (e.matching) return `With exactly one of ${elList(e.matching)}, Adds {{plus}}${e.add.matching} more of that Element`;
     const whose = e.for === 'your Pucks' ? 'Your {{pong}} Pucks: ' : e.for === 'your Blocks' ? 'Your {{block}} Blocks: ' : '';
     return whose + gainsAmount(e.add);
   },
-  totalPower: e => `{{totalpower}} Total Power = ${e.v}`,
+  totalPower: e => `Sets {{totalpower}} Total Power = ${e.v}`,
   unblockable: () => '{{unblockable}} Unblockable',
   firstStrike: () => '{{firststrike}} First Strike: its Collide Effects happen first',
   immovable: () => '{{totalpower}} Total Power is the {{opposing}} Collider\'s {{totalpower}} Total Power +1',
