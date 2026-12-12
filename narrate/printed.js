@@ -224,7 +224,7 @@ const QUALITY = {
   totalPower: e => `Sets {{totalpower}} Total Power = ${e.v}`,
   unblockable: () => '{{unblockable}} Unblockable',
   firstStrike: () => '{{firststrike}} First Strike: its Collide Effects happen first',
-  immovable: () => '{{totalpower}} Total Power is the {{opposing}} Collider\'s {{totalpower}} Total Power +1',
+  immovable: () => '{{totalpower}} Total Power is the Collider\'s {{totalpower}} Total Power +1',
   unstoppable: () => "In {{powerVPower}} Power vs Power, {{totalpower}} Total Power is always at least 1 higher than the Collider's",
   refuses: e => ({ destroy: 'Immune to {{destroy}} Destroys', unblockable: '{{loses}} Loses {{unblockable}} Unblockable' }[e.to] || `Immune to ${e.to}`),
   destroyedBy: e => `{{destroy}} Destroyed by ${e.el ? elWord(e.el) : 'the Collider'}`,
@@ -235,7 +235,7 @@ const QUALITY = {
     : `{{plus}}${e.multiply - 1} matching Element for each Element icon on its {{strengthened}} Strengthens`,
   destroyed: () => '{{destroy}} Destroyed',
   roleIs: e => `All other Effects are ${e.role === 'pong' ? '{{pong}} Puck' : '{{block}} Block'} Effects`,
-  copies: e => e.what === "the Collider's Core" ? "Copies the Collider's {{corecard}} Core" : "Gains all the {{opposing}} Collider's {{continuous}} Always Effects",
+  copies: e => e.what === "the Collider's Core" ? "Copies the Collider's {{corecard}} Core" : "Gains all the Collider's {{continuous}} Always Effects",
   onlySlots: e => `Cannot have {{modifiers}} Modifiers except ${listWords(e.slots.map(s => SLOT_ACTION[s][1] + 's'), 'and')}`,
 };
 // "Destroyed by {{mind}} Mind" folds its against condition
