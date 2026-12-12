@@ -3,7 +3,7 @@
 // w (when):  C continuous · P pong-only · B block-only · CC continuous+collide
 //            BC block+collide · PC pong+collide · IN incoming pong (step 1)
 //            IM immediate block (step 4) · PL play · OP optional play
-// Conditions are plain data (if: this Cob and the opposing one; ifPuck: an Immediate's incoming Puck),
+// Conditions are plain data (if: this Cob and the Collider; ifPuck: an Immediate's incoming Puck),
 // read by engine/conditions.js
 // ---------------------------------------------------------------------------
 import { SETS } from './sets.js';
@@ -21,7 +21,7 @@ for (const set of SETS) if (set.kind !== 'overlay') {
 
 // Rulings the engine had to make where card text or the V34 manual leaves room.
 export const INTERPRETATIONS = [
-  ['Magic-Core Cobs', 'Anti-Magic and Counterspell destroy Magic-Core Cobs: Cobs whose Core carries the Magic Realm mark. Every Basic card is Magic, so in Cobble Casting alone they destroy any Opposing Cob.'],
+  ['Magic-Core Cobs', 'Anti-Magic and Counterspell destroy Magic-Core Cobs: Cobs whose Core carries the Magic Realm mark. Every Basic card is Magic, so in Cobble Casting alone they destroy any Collider.'],
   ['Boosts', '"Boosts each" applies once per Boost card; "If Boosted" applies once if the Cob has any Boost.'],
   ['Strengthen Elements', '"Strengthened <Element> each" counts Element icons on Strengthen cards only. Raw Power icons are not Elements.'],
   ['Inferno', 'Each Element on a Strengthen gives +2 Fire; those Strengthen Elements themselves add no Power (the Fire does).'],

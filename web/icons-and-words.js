@@ -46,7 +46,6 @@ const TUT_GLOSSARY = [
     ['replay', 'Replay', 'Cobble the Cob again with new cards.', 'Replay(?:s|ed)?'],
     ['reveal', 'Reveal', 'Turn cards face up for everyone to see.', 'Reveal(?:s|ed)?'],
     ['place', 'Place', 'Put a card into a Cob as a Modifier.', null],
-    ['opposing', 'Opposing', 'The other Cob in the Collide.', 'Opposing'],
     ['witharrow', 'With', 'Only if this Cob has that Element.', null],
     ['withoutarrow', 'Without', 'Only if this Cob doesn\'t have that Element.', null],
     ['each', 'Each', 'Once for every one of them.', null],
@@ -74,7 +73,7 @@ const TUT_ICON_SETS = {
   fx2: ['continuous', 'play', 'triggered', 'optional', 'witharrow', 'withoutarrow', 'each', 'thiscard', 'thiscreation'],
   block: ['held', 'deck', 'draw'],
   collect: ['collect'],
-  fx3: ['destroy', 'opposing'],
+  fx3: ['destroy'],
   fx4: ['unblockable', 'immediate', 'incoming', 'redirect', 'deflect', 'replace', 'pull', 'replay', 'reveal', 'place', 'discard', 'discarddeck'],
   'o:redirect': ['redirect'], 'o:deflect': ['deflect'], 'o:pongDestroyed': ['destroy'], 'o:blockDestroyed': ['destroy'], 'o:both': ['destroy'], 'o:unblockable': ['unblockable'],
 };

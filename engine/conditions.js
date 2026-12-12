@@ -1,5 +1,5 @@
 // Effect conditions, read from card data. A condition is a plain object; every key in it must hold.
-//   Against the opposing Cob (o):  against [els] (any) · againstAll [els] · except [els] ("except against": none, or no opponent)
+//   Against the Collider (o):      against [els] (any) · againstAll [els] · except [els] ("except against": none, or no opponent)
 //   This Cob (s):                  with [els] (any) · withAll [els] · boosted · boosts n (at least n) · modified · unmodified
 //                                  unstrengthened · strengthenedWith [els] (any Strengthen carries one)
 //   This card (needs the card):    core (true: it is its Cob's Core)
@@ -35,7 +35,7 @@ const TESTS = {
 };
 // the condition keys the engine reads (the Card Editor checks card data against them)
 export const CONDITION_KEYS = Object.keys(TESTS);
-// does condition c hold for this Cob's view s, facing the opposing view o (null when nothing faces it)?
+// does condition c hold for this Cob's view s, facing the Collider's view o (null when nothing faces it)?
 // at: { card, cr }, the card the Effect is on and its Cob, for the conditions about the card itself
 export function holds(c, s, o, at = null) {
   if (!c) return true;
