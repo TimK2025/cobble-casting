@@ -35,13 +35,14 @@ const body = rows.map(r => `<tr class="r-${r.status}">
   <td>${r.gen.map(line).join('') || '<i class="none">no lines</i>'}</td></tr>`).join('\n');
 
 const css = `
+:root { color-scheme: light; }
 body { margin: 0; font: 15px/1.4 'Alegreya Sans', system-ui, sans-serif; color: #241c22; background: #f4efe6; }
 header { padding: 20px 24px 8px; max-width: 1200px; }
 h1 { font-size: 24px; margin: 0 0 6px; }
 header p { margin: 4px 0; max-width: 820px; }
 .filters { position: sticky; top: 0; z-index: 2; background: #f4efe6; padding: 10px 24px; border-bottom: 1px solid #d8cdbb; display: flex; gap: 8px; flex-wrap: wrap; }
-.filters input { font: inherit; font-size: 16px; padding: 5px 12px; border: 1px solid #b9a98f; border-radius: 16px; min-width: 220px; background: #fff; }
-.filters button { font: inherit; border: 1px solid #b9a98f; background: #fffaf1; border-radius: 16px; padding: 4px 12px; cursor: pointer; }
+.filters input { font: inherit; font-size: 16px; padding: 5px 12px; border: 1px solid #b9a98f; border-radius: 16px; min-width: 220px; background: #fff; color: #241c22; }
+.filters button { font: inherit; border: 1px solid #b9a98f; background: #fffaf1; color: #241c22; border-radius: 16px; padding: 4px 12px; cursor: pointer; }
 .filters button.on { background: #3b2d3a; color: #fff; border-color: #3b2d3a; }
 table { border-collapse: collapse; width: 100%; max-width: 1300px; margin: 0 0 40px; }
 th, td { vertical-align: top; padding: 10px 12px; border-bottom: 1px solid #ddd2c0; text-align: left; }
