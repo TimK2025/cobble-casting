@@ -34,6 +34,9 @@ const CARDS_FROM = { deck: ['{{deck}} Deck card', '{{deck}} Deck cards'], discar
   bank: ['{{bank}} Banked card', '{{bank}} Banked cards'], collection: ['Collected card', 'Collected cards'], hand: ['{{held}} held card', '{{held}} held cards'] };
 export function cardsFrom(from, n = 1) {
   const w = CARDS_FROM[from] || [`card from ${FROM[from] || from}`, `cards from ${FROM[from] || from}`];
+  // a plain rate reads as one count: "2 {{deck}} Deck cards per card Removed" (Tim, 2026-12-14)
+  if (typeof n === 'object' && n.of !== 'itsPower' && !n.div && n.max == null && n.min == null)
+    return `${n.mul || 1} ${(n.mul || 1) === 1 ? w[0] : w[1]} per ${refOne(n)}`;
   if (typeof n === 'object') return `${w[1]}, ${countWords(n)}`;
   return n === 1 ? `${/^[{AEIOU]/.test(w[0]) && !w[0].startsWith('{') ? 'an' : 'a'} ${w[0]}` : `${n} ${w[1]}`;
 }
