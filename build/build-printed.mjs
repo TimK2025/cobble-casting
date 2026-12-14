@@ -40,6 +40,7 @@ header { padding: 20px 24px 8px; max-width: 1200px; }
 h1 { font-size: 24px; margin: 0 0 6px; }
 header p { margin: 4px 0; max-width: 820px; }
 .filters { position: sticky; top: 0; z-index: 2; background: #f4efe6; padding: 10px 24px; border-bottom: 1px solid #d8cdbb; display: flex; gap: 8px; flex-wrap: wrap; }
+.filters input { font: inherit; font-size: 16px; padding: 5px 12px; border: 1px solid #b9a98f; border-radius: 16px; min-width: 220px; background: #fff; }
 .filters button { font: inherit; border: 1px solid #b9a98f; background: #fffaf1; border-radius: 16px; padding: 4px 12px; cursor: pointer; }
 .filters button.on { background: #3b2d3a; color: #fff; border-color: #3b2d3a; }
 table { border-collapse: collapse; width: 100%; max-width: 1300px; margin: 0 0 40px; }
@@ -68,11 +69,15 @@ details { margin-top: 6px; font-size: 12px; } pre { white-space: pre-wrap; font-
 .none { color: #998; }
 `;
 const script = `
-const bs = [...document.querySelectorAll('.filters button')];
-bs.forEach(b => b.onclick = () => {
-  bs.forEach(x => x.classList.toggle('on', x === b));
-  for (const tr of document.querySelectorAll('tbody tr')) tr.hidden = b.dataset.f !== 'all' && !tr.classList.contains('r-' + b.dataset.f);
-});`;
+const bs = [...document.querySelectorAll('.filters button')], q = document.getElementById('q');
+let f = 'all';
+function show() {
+  const t = q.value.trim().toLowerCase();
+  for (const tr of document.querySelectorAll('tbody tr'))
+    tr.hidden = (f !== 'all' && !tr.classList.contains('r-' + f)) || (t && !tr.textContent.toLowerCase().includes(t));
+}
+bs.forEach(b => b.onclick = () => { f = b.dataset.f; bs.forEach(x => x.classList.toggle('on', x === b)); show(); });
+q.addEventListener('input', show);`;
 // only the icons this page uses
 const used = new Set([...body.matchAll(/ix-([\w-]+)/g)].map(m => m[1]));
 const iconCss = (read('web/styles/assets.css') + '\n' + read('web/styles/bank.css')).split(/(?<=\}\)\})/)
@@ -85,7 +90,7 @@ const page = `<!DOCTYPE html>
 <body><header><h1>Printed lines: today vs written from Effects</h1>
 <p>Left: each card's printed lines as they are today. Right: the lines written from its Effects by the phrasing templates (one per verb, quality, condition, trigger and count). Tuning a template changes every card that uses it.</p>
 <p>${rows.length} cards (sets at ${esc(SETS_SOURCE.commit.slice(0, 7))}). <b>${count('same')}</b> the same apart from spacing and full stops, <b>${count('marker')}</b> with the same words but a different line marker, <b>${count('words')}</b> with different words, <b>${count('noeffects')}</b> with printed lines but no Effects.</p></header>
-<div class="filters"><button data-f="all" class="on">All (${rows.length})</button><button data-f="words">Words differ (${count('words')})</button><button data-f="marker">Marker differs (${count('marker')})</button><button data-f="same">Same (${count('same')})</button>${count('noeffects') ? `<button data-f="noeffects">No Effects (${count('noeffects')})</button>` : ''}</div>
+<div class="filters"><input id="q" type="search" placeholder="Search cards or wording" aria-label="Search cards or wording"><button data-f="all" class="on">All (${rows.length})</button><button data-f="words">Words differ (${count('words')})</button><button data-f="marker">Marker differs (${count('marker')})</button><button data-f="same">Same (${count('same')})</button>${count('noeffects') ? `<button data-f="noeffects">No Effects (${count('noeffects')})</button>` : ''}</div>
 <table><thead><tr><th>Card</th><th>Today</th><th>Written from its Effects</th></tr></thead><tbody>
 ${body}
 </tbody></table><script>${script}</script></body></html>`;
