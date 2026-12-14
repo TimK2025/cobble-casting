@@ -105,6 +105,29 @@ const PUCK_COND = {
   power: v => ['pre', `If the {{pong}} Puck's {{totalpower}} Total Power is ${v}+`],
   unblockable: v => ['pre', v ? 'If the {{pong}} Puck is {{unblockable}} Unblockable' : 'If the {{pong}} Puck is not {{unblockable}} Unblockable'],
 };
+// gates: a condition checked once, when a verb occurs, opens with "If" and names whose cards it checks; switches
+// (gains, sets, states, held while true) keep "With" / "Against" (Tim, 2026-12-14)
+const HAS = (who, v, all) => `If ${who} has ${all ? (v.length === 2 ? 'both ' : 'all of ') + elList(v, '&') : elList(v)}`;
+const GATE = {
+  ...COND,
+  against: v => ['pre', HAS('the Collider', v)],
+  againstAll: v => ['pre', HAS('the Collider', v, true)],
+  except: v => ['post', `unless the Collider has ${elList(v)}`],
+  with: v => ['pre', HAS('{{thiscreation}} this Cob', v)],
+  withAll: v => ['pre', HAS('{{thiscreation}} this Cob', v, true)],
+  boosts: v => ['pre', `If {{thiscreation}} this Cob has ${v}+ {{boosts}} Boosts`],
+  modified: v => ['pre', v ? 'If {{thiscreation}} this Cob has any {{modifiers}} Modifier' : 'If {{thiscreation}} this Cob has no {{modifiers}} Modifiers'],
+  unmodified: v => GATE.modified(!v),
+  unstrengthened: v => ['pre', v ? 'If {{thiscreation}} this Cob has no {{strengthened}} Strengthens' : 'If {{thiscreation}} this Cob has {{strengthened}} Strengthens'],
+  strengthenedWith: v => ['pre', `If {{thiscreation}} this Cob's {{strengthened}} Strengthens have ${elList(v)}`],
+  not: v => {
+    const k = Object.keys(v)[0], one = Object.keys(v).length === 1;
+    if (one && k === 'with') return ['pre', v.with.length === 1 ? `If {{thiscreation}} this Cob has no ${elWord(v.with[0])}` : `If {{thiscreation}} this Cob does not have ${elList(v.with)}`];
+    if (one && k === 'strengthenedWith') return ['pre', `If {{thiscreation}} this Cob's {{strengthened}} Strengthens have no ${elList(v[k])}`];
+    return COND.not(v);
+  },
+};
+const PUCK_GATE = { ...PUCK_COND, has: v => ['pre', HAS('the {{pong}} Puck', v)] };
 function conds(c, table = COND, skip = []) {
   const out = { pre: [], post: [] };
   for (const [k, v] of Object.entries(c || {})) {
@@ -284,7 +307,8 @@ export function printedLine(group) {
   const e = group[0];
   const skip = [];
   if (destroyFoldsIf(e) || destroyedByFoldsIf(e)) skip.push('against', 'againstAll');
-  const c = conds(e.if, COND, skip), pc = conds(e.ifPuck, PUCK_COND);
+  const gate = !!e.do; // a verb occurs once: its conditions are gates
+  const c = conds(e.if, gate ? GATE : COND, skip), pc = conds(e.ifPuck, gate ? PUCK_GATE : PUCK_COND);
   const pre = [...c.pre, ...pc.pre], post = [...c.post, ...pc.post];
   let body;
   if (e.do) body = chain(e);
