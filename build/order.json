@@ -14,6 +14,7 @@
  "engine/preview.js",
  "engine/game.js",
  "narrate/lines.js",
+ "narrate/printed.js",
  "narrate/state.js",
  "ai/smart.js",
  "ai/basic.js",

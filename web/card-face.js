@@ -4,6 +4,7 @@
 // ---------------------------------------------------------------------------
 import { ART, FLAVOR, ICONS } from '../cards/index.js';
 import { SLOT_NAME } from '../engine/game.js';
+import { cardLines } from '../narrate/printed.js';
 export const $ = s => document.querySelector(s);
 export const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 export const EL_LABEL = { light: 'Light', darkness: 'Darkness', space: 'Space', time: 'Time', force: 'Force', earth: 'Earth', air: 'Air', fire: 'Fire', water: 'Water', life: 'Life', mind: 'Mind', cold: 'Cold', fate: 'Fate', power: 'Raw Power' };
@@ -113,7 +114,8 @@ export function cardHTML(c, o = {}) {
   if (o.back || c.faceDown) return cardBack(o);
   const d = c.def, el = mainEl(d);
   const role = o.role ? `<span class="role role-${o.role}">${SLOT_NAME[o.role]}</span>` : '';
-  const fx = d.fx.length ? d.fx.map(([t, txt], i) => `<div class="fx${o.fireIdx === i ? ' fired' : ''}${o.rowState && o.rowState[i] ? ' ' + o.rowState[i] : ''}"><span class="fxkind">${fxKind(t)}</span><span class="fxt">${colorEl(fxText(txt))}</span></div>`).join('') : '';
+  const lines = cardLines(d);
+  const fx = lines.length ? lines.map(([t, txt], i) => `<div class="fx${o.fireIdx === i ? ' fired' : ''}${o.rowState && o.rowState[i] ? ' ' + o.rowState[i] : ''}"><span class="fxkind">${fxKind(t)}</span><span class="fxt">${colorEl(fxText(txt))}</span></div>`).join('') : '';
   return `<div class="card ${o.cls || ''} ${o.role ? 'has-role' : ''} ${compCls(d)}" data-pid="${esc(d.id)}" data-uid="${c.uid}" ${o.flip ? 'data-flip="1"' : ''} ${o.drag ? 'data-drag="1"' : ''} ${o.click ? `data-act="${o.click}" tabindex="0" role="button"` : ''}>
     ${role}
     ${artLayer(d, el)}

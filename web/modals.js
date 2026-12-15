@@ -1,5 +1,6 @@
 // ----- modals ----------------------------------------------------------------------
 import { INTERPRETATIONS } from '../cards/index.js';
+import { cardLines } from '../narrate/printed.js';
 import { PERSONAS, PERSONA_IDS } from '../engine/personas.js';
 import { DEFS, PH } from '../engine/power.js';
 import { AI } from '../ai/basic.js';
@@ -148,7 +149,7 @@ function personaState(p) {
 }
 export function personaMini(p) {
   const d = DEFS['persona-' + p.persona]; if (!d) return '';
-  const [t, txt] = d.fx[0], st = personaState(p), fired = UI.personaFired && UI.personaFired.pid === p.id && Date.now() - UI.personaFired.at < 2500;
+  const [t, txt] = cardLines(d)[0], st = personaState(p), fired = UI.personaFired && UI.personaFired.pid === p.id && Date.now() - UI.personaFired.at < 2500;
   return `<div class="pcard-mini ${st}${fired ? ' fired' : ''}" data-pid="${esc(d.id)}" data-persona="${p.id}" tabindex="0" aria-label="${esc(d.name)} persona: ${esc(PERSONAS[p.persona].moment)}, ${esc(PERSONAS[p.persona].text)}">
 <b class="pm-name">${esc(d.name)}</b> <span class="pm-k">${fxKind(t)}</span> <span class="pm-t">${colorEl(fxText(txt))}</span></div>`;
 }
@@ -160,7 +161,7 @@ export function personaFire(pid) {
   if (!matchMedia('(prefers-reduced-motion: reduce)').matches) el.animate([{ scale: '1' }, { scale: '1.12', offset: .3 }, { scale: '1' }], { duration: 700, easing: 'ease-out' });
   // the same call-out the deck cards get when an Effect fires
   if (!helpOn('callouts')) return;
-  const d = DEFS['persona-' + UI.game.players[pid].persona], [t, txt] = d.fx[0];
+  const d = DEFS['persona-' + UI.game.players[pid].persona], [t, txt] = cardLines(d)[0];
   const box = document.createElement('div'); box.className = 'callout co-pong';
   box.innerHTML = `<div class="co-head">${fxKind(t)}<b>${esc(d.name)}</b><span>${esc(FX_LABEL[t] || t)} · Persona</span></div><div class="co-text">${fxText(txt)}</div>`;
   document.body.appendChild(box);

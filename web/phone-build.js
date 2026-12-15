@@ -4,6 +4,7 @@
 // what it would do); tap a card in the Cob to move it or take it back. No tooltips or card pop-ups while the sheet is open.
 import { OUTCOME_LABEL, couldChangeText } from '../narrate/lines.js';
 import { SLOT_NAME } from '../engine/game.js';
+import { cardLines } from '../narrate/printed.js';
 import { UI, buildSel, constructInfo, helpOn, placeCard, poolFor } from './table.js';
 import { FX_LABEL, esc, fxKind, fxText, ic } from './card-face.js';
 import { CLOCK } from './modals.js';
@@ -22,7 +23,7 @@ function bsFxRole(t) {
 export function bsCard(c, o = {}) {
   const d = c.def;
   const own = (d.comp || []).map(e => ic(e, 'bs-i')).join('');
-  const fx = o.noFx ? '' : (d.fx || []).map(([t, x]) => {
+  const fx = o.noFx ? '' : cardLines(d).map(([t, x]) => {
     const r = bsFxRole(t), off = o.role && r && r !== o.role;
     return `<div class="bs-fx${off ? ' off' : ''}"><span class="bs-ctx">${fxKind(t)}<span>${esc(FX_LABEL[t] || t)}</span></span>${fxText(x)}${off ? `<em class="bs-off">only as the ${r === 'pong' ? 'Puck' : 'Block'}</em>` : ''}</div>`;
   }).join('') || '<div class="bs-fx muted">No Effect</div>';

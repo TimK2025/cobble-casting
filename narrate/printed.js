@@ -8,7 +8,7 @@
 //
 // Tuning a phrase means editing its template here; every card that uses it changes with it.
 // ---------------------------------------------------------------------------
-import { TURNINGS, REALMS, SETS } from '../cards/index.js';
+import { TURNINGS, REALMS, SETS, EFFECTS } from '../cards/index.js';
 import { TRIGGERS } from '../engine/verbs.js';
 
 // ---- words for things ------------------------------------------------------------------------------------------
@@ -339,3 +339,26 @@ export function printedLines(effects) {
   }
   return out;
 }
+// a card's printed lines, as every front end shows them: written from its Effects (the Card Editor passes the card it
+// is editing, with its own `effects`); a card with no Effects (personas today) keeps its own lines
+const LINES_OF = new WeakMap();
+export function cardLines(d) {
+  if (d.effects) return d.effects.length ? printedLines(d.effects) : (d.fx || []);
+  const effs = EFFECTS[d.id];
+  if (!effs || !effs.length) return d.fx || [];
+  if (!LINES_OF.has(effs)) LINES_OF.set(effs, printedLines(effs));
+  return LINES_OF.get(effs);
+}
+// the same lines for the ear: icons that stand beside their word drop away, a run of one Element's icons is counted
+// ("+ {{fire}}{{fire}} Fire" → "plus 2 Fire"), and the signs are said
+export function spokenLine(markup) {
+  return markup
+    .replace(/Adds \{\{plus\}\}\s*/g, 'Adds ').replace(/\{\{plus\}\}\s*/g, 'plus ')
+    .replace(/((?:\{\{(\w+)\}\})+)\s*/g, (m, run, k) => {
+      const n = run.match(/\{\{\w+\}\}/g);
+      return EL_WORD[k] && n.length > 1 && n.every(x => x === `{{${k}}}`) ? `${n.length} ` : '';
+    })
+    .replace(/(\d)\+(?=[ ,.])/g, '$1 or more').replace(/ \+(\d)/g, ' plus $1').replace(/\s=\s/g, ' to ').replace(/ & /g, ' and ')
+    .replace(/\s+/g, ' ').replace(/\s+([.,])/g, '$1').trim();
+}
+export const cardLinesSpoken = d => cardLines(d).map(([, t]) => spokenLine(t));

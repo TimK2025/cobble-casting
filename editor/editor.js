@@ -9,7 +9,8 @@ import { SETS, SETS_SOURCE, ELEMENTS, TURNINGS, REALMS, SET_CODES, EFFECTS, BANK
 import { CONDITION_KEYS, PUCK_CONDITION_KEYS } from '../engine/conditions.js';
 import { QUALITIES, VERBS } from '../engine/verbs.js';
 import { NUMBER_REFS, isNumber } from '../engine/numbers.js';
-import { esc, ic, cardHTML, FX_LABEL, EL_LABEL } from '../web/card-face.js';
+import { esc, ic, cardHTML, FX_LABEL, EL_LABEL, fxKind, fxText, colorEl } from '../web/card-face.js';
+import { printedLines } from '../narrate/printed.js';
 
 const EDITOR_KNOWN_FIELDS = ['id', 'name', 'type', 'rarity', 'level', 'release', 'comp', 'lay', 'fx', 'flavor', 'art', 'effects',
   'jumbo', 'training', 'standard', 'tutorial', 'rink'];
@@ -61,7 +62,7 @@ const RARITY_ORDER = ['Common', 'Uncommon', 'Rare', 'Legendary', 'Foundation', '
 CHOICES.rarity.sort((a, b) => (RARITY_ORDER.indexOf(a) + 1 || 99) - (RARITY_ORDER.indexOf(b) + 1 || 99));
 const MINE = new Map();              // id → { set, card, savedAt } from My cards
 const DRAFTS = new Map();            // id → { set, card, isNew }: unsaved edits of cards left open in this visit
-const ed = { id: null, set: null, card: null, isNew: false, filter: 'all', search: '', fxFocus: null, typing: new Set(), db: null, dbState: 'connecting', note: '' };
+const ed = { id: null, set: null, card: null, isNew: false, filter: 'all', search: '', typing: new Set(), db: null, dbState: 'connecting', note: '' };
 
 const current = id => MINE.get(id) || ORIGINAL.get(id);
 const shownCard = id => DRAFTS.get(id) || current(id);
@@ -118,13 +119,12 @@ function checkCard(c, isNew) {
     if (!Array.isArray(c.lay) || c.lay.length !== (c.comp || []).length) out.push(['warn', 'Layout: one grid position per Structure icon, or leave it empty']);
     else if (c.lay.some(x => !(x >= 1 && x <= 12)) || new Set(c.lay).size !== c.lay.length) out.push(['warn', 'Layout: positions 1 to 12, each used once']);
   }
-  (c.fx || []).forEach(([k, t], i) => {
+  (printed(c).fx || []).forEach(([k, t], i) => {
     if (!FX_LABEL[k]) out.push(['warn', `Line ${i + 1}: "${k}" has no line icon`]);
     for (const m of String(t).matchAll(/\{\{([\w-]+)\}\}/g)) if (!(EL_LABEL[m[1]] || ICONS[m[1]] || m[1] === 'spacer' || m[1] === 'nobr')) out.push(['warn', `Line ${i + 1}: no icon called {{${m[1]}}}`]);
   });
   if (!Array.isArray(c.effects)) out.push(['warn', 'No rules Effects: the game plays it as Structure only']);
   else c.effects.forEach((e, i) => checkEffect(e, i, out));
-  if ((c.fx || []).length && Array.isArray(c.effects) && !c.effects.length) out.push(['warn', 'It has printed lines but no rules Effects']);
   return out;
 }
 
@@ -214,8 +214,9 @@ function renderPreview() {
   if (c.art) ART[c.id] = c.art; else delete ART[c.id];
   if (c.flavor) FLAVOR[c.id] = c.flavor; else delete FLAVOR[c.id];
   let face;
-  try { face = cardHTML({ def: { ...c, comp: c.comp || [], fx: c.fx || [] }, uid: 0 }); } catch (e) { face = `<p class="bad">The card face can't be drawn: ${esc(e.message)}</p>`; }
+  try { face = cardHTML({ def: { ...printed(c), comp: c.comp || [], effects: c.effects || [] }, uid: 0 }); } catch (e) { face = `<p class="bad">The card face can't be drawn: ${esc(e.message)}</p>`; }
   q('#preview').innerHTML = face;
+  const ro = document.getElementById('printedRo'); if (ro) ro.innerHTML = printedRows(c);
   const orig = ORIGINAL.get(c.id);
   q('#status').innerHTML = [
     `<b>${esc(c.id)}</b> in ${esc((SET_LIST.find(s => s.code === ed.set) || {}).name || ed.set)}`,
@@ -258,13 +259,8 @@ function renderForm() {
     <label class="fld"><span>Layout (grid positions 1–12, one per icon; empty = stacked)</span><input data-lay value="${esc((c.lay || []).join(', '))}"></label>
   </section>
 
-  <section><h3>Printed lines</h3>
-    ${(c.fx || []).map(([k, t], i) => `<div class="fxrow">
-      <select data-fxk="${i}">${Object.keys(FX_LABEL).map(x => `<option value="${x}"${x === k ? ' selected' : ''}>${esc(FX_LABEL[x])} (${x})</option>`).join('')}${FX_LABEL[k] ? '' : `<option selected>${esc(k)}</option>`}</select>
-      <textarea data-fxt="${i}" rows="2">${esc(t)}</textarea>
-      <button data-fx-del="${i}" title="Remove line">×</button></div>`).join('')}
-    <button data-fx-add>+ Line</button>
-    <details class="icons"><summary>Icons (click to insert at the cursor)</summary><div class="pal">${Object.keys(ICONS).filter(k => !/^step_|^heldcards|^deckcards|^discards\d/.test(k)).sort((a, b) => (EL_LABEL[b] ? 1 : 0) - (EL_LABEL[a] ? 1 : 0)).map(k => `<button data-tok="${k}" title="{{${k}}}">${ic(k)}</button>`).join('')}</div></details>
+  <section><h3>Printed lines <small>written from the rules Effects below: change the Effects to change these</small></h3>
+    <div id="printedRo">${printedRows(c)}</div>
     <label class="fld"><span>Flavour</span><textarea data-f="flavor" rows="2">${esc(c.flavor || '')}</textarea></label>
   </section>
 
@@ -328,8 +324,6 @@ function onInput(ev) {
   if (d.f) { const v = t.value; if (d.f === 'id') { c.id = v.trim(); ed.id = c.id; } else if (v === '' && d.f !== 'name') delete c[d.f]; else c[d.f] = v; }
   else if (d.flag) { if (t.checked) c[d.flag] = true; else if (ORIGINAL.has(c.id) && ORIGINAL.get(c.id).card[d.flag] === false) c[d.flag] = false; else delete c[d.flag]; }
   else if (d.lay !== undefined) { const v = t.value.split(/[,\s]+/).filter(Boolean).map(Number); if (v.length) c.lay = v; else delete c.lay; }
-  else if (d.fxk) c.fx[+d.fxk][0] = t.value;
-  else if (d.fxt) c.fx[+d.fxt][1] = t.value;
   else if (d.art) { const a = c.art ? [...c.art] : ['', 0, 0]; a[+d.art] = +d.art ? Number(t.value) || 0 : t.value; if (a[0]) c.art = a; else delete c.art; }
   else if (d.other !== undefined) {
     let o; try { o = JSON.parse(t.value || '{}'); } catch (e) { q('#otherBad').textContent = 'Not valid JSON yet: ' + e.message; return; }
@@ -377,9 +371,6 @@ function onClick(ev) {
   if (!c) return;
   if (d.compAdd) { c.comp = [...(c.comp || []), d.compAdd]; }
   else if (d.compDel !== undefined) { c.comp.splice(+d.compDel, 1); if (c.lay) c.lay.splice(+d.compDel, 1); }
-  else if (d.fxAdd !== undefined) { c.fx = [...(c.fx || []), ['continuous', '']]; }
-  else if (d.fxDel !== undefined) c.fx.splice(+d.fxDel, 1);
-  else if (d.tok) { insertToken(d.tok); return; }
   else if (d.efAdd !== undefined) c.effects = [...(c.effects || []), { w: 'C', is: 'gains', add: { power: 1 } }];
   else if (d.efDel !== undefined) c.effects.splice(+d.efDel, 1);
   else if (d.efUp !== undefined) { const i = +d.efUp; [c.effects[i - 1], c.effects[i]] = [c.effects[i], c.effects[i - 1]]; }
@@ -387,14 +378,6 @@ function onClick(ev) {
   else if (d.cdel) { const [i, which, k] = d.cdel.split(':'); const e = c.effects[+i]; delete e[which][k]; if (!Object.keys(e[which]).length) delete e[which]; }
   else return;
   renderForm(); renderPreview();
-}
-function insertToken(k) {
-  const ta = ed.fxFocus && document.contains(ed.fxFocus) ? ed.fxFocus : qa('[data-fxt]').pop();
-  if (!ta) { ed.card.fx = [...(ed.card.fx || []), ['continuous', `{{${k}}}`]]; renderForm(); renderPreview(); return; }
-  const s = ta.selectionStart ?? ta.value.length, e = ta.selectionEnd ?? s, tok = `{{${k}}}`;
-  ta.value = ta.value.slice(0, s) + tok + ta.value.slice(e);
-  ta.focus(); ta.selectionStart = ta.selectionEnd = s + tok.length;
-  ta.dispatchEvent(new Event('input', { bubbles: true }));
 }
 
 // ---- My cards (the page's database) ----------------------------------------------------------------------------
@@ -417,7 +400,7 @@ function showDb() {
 }
 async function save() {
   const c = ed.card; if (!c || !ed.db) return;
-  const body = { set: ed.set, card: clone(c), savedAt: new Date().toISOString(), from: SETS_SOURCE.commit };
+  const body = { set: ed.set, card: clone(printed(c)), savedAt: new Date().toISOString(), from: SETS_SOURCE.commit };
   q('#save').disabled = true;
   try { await ed.db.collection('cards').doc(docId(c.id)).set(body); ed.isNew = false; ed.note = 'Saved'; MINE.set(c.id, body); }
   catch (e) { ed.note = e.code === 'invalid_argument' ? 'You can view My cards but not save to it' : `Not saved (${e.code || e.message})`; }
@@ -433,7 +416,13 @@ async function revert() {
 }
 
 // ---- export in the sets format ---------------------------------------------------------------------------------
-const cardLine = c => ' ' + JSON.stringify(c);
+// the editor writes a card's printed lines from its Effects (Tim, 2026-12-09: no per-card override)
+function printedRows(c) {
+  return printed(c).fx.map(([k, t]) => `<div class="fxrow ro"><span class="fxkind" title="${esc(FX_LABEL[k] || k)}">${fxKind(k)}</span><span class="fxt">${colorEl(fxText(t))}</span></div>`).join('')
+    || '<p class="hint">No printed lines: this card has no rules Effects.</p>';
+}
+function printed(c) { return c.effects && c.effects.length ? { ...c, fx: printedLines(c.effects) } : c; }
+const cardLine = c => ' ' + JSON.stringify(printed(c));
 function setFile(code) {
   const s = SET_LIST.find(x => x.code === code);
   const cards = s.cards.map(c => (MINE.get(c.id) || { card: c }).card);
@@ -460,7 +449,6 @@ function start() {
   q('#search').addEventListener('input', e => { ed.search = e.target.value; renderLibrary(); });
   q('#form').addEventListener('input', onInput);
   q('#form').addEventListener('change', onInput);
-  q('#form').addEventListener('focusin', e => { if (e.target.dataset.fxt !== undefined) ed.fxFocus = e.target; });
   document.addEventListener('click', onClick);
   q('#newBtn').addEventListener('click', () => newCard(false));
   q('#copyBtn').addEventListener('click', () => ed.card && newCard(true));

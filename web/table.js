@@ -8,6 +8,7 @@ import {
 } from '../engine/power.js';
 import { OUTCOME_LABEL, couldChangeText, describeCreation, lineRefs, lineText } from '../narrate/lines.js';
 import { BEAT_OF } from '../narrate/state.js';
+import { cardLines } from '../narrate/printed.js';
 import { isBankCode } from '../engine/bank.js';
 import { holds } from '../engine/conditions.js';
 import { SLOT_NAME } from '../engine/game.js';
@@ -162,7 +163,7 @@ function fxRowStates(c, cr) {
   const mine = pv ? pv.p : cr.role === 'pong' ? UI.lastRes && UI.lastRes.pong : UI.lastRes && UI.lastRes.block;
   const theirs = pv ? pv.b : cr.role === 'pong' ? UI.lastRes && UI.lastRes.block : UI.lastRes && UI.lastRes.pong;
   const used = {};
-  return d.fx.map(([t]) => {
+  return cardLines(d).map(([t]) => {
     if (/^(play|casting)/.test(t)) return c.playDone ? 'off' : '';
     const need = FX_ROLE(t);
     if (need && cr.role !== need) return 'off';
@@ -489,9 +490,9 @@ function impactBadge(el, st) {
   else if (st.slot === 'boo') html = `<span class="ib-k">Boost</span><i class="ib-back"></i>${dp ? `<b>${dp > 0 ? '+' : '−'}${Math.abs(dp)}</b>` : '<b>+1 Boost</b>'}`;
   else {
     const gained = elDiff(r, p), unb = r && r.unblockable && !(p && p.unblockable);
-    const kinds = c.def.fx.map(([t]) => fxKind(t)).join('');
+    const kinds = cardLines(c.def).map(([t]) => fxKind(t)).join('');
     if (dp || gained.length || unb) html = `<span class="ib-k">Enhance</span>${kinds}${icons(gained)}${dp ? `<b>${dp > 0 ? '+' : '−'}${Math.abs(dp)}</b>` : ''}${unb ? '<span class="flag u">Unblockable</span>' : ''}`;
-    else html = `<span class="ib-k">Enhance</span>${kinds}<em>${c.def.fx.length ? 'Effect ready' : 'no Effect'}</em>`;
+    else html = `<span class="ib-k">Enhance</span>${kinds}<em>${cardLines(c.def).length ? 'Effect ready' : 'no Effect'}</em>`;
   }
   const rr = el.getBoundingClientRect();
   const pos = { core: [rr.left + rr.width / 2, rr.top + rr.height * 0.45], str: [rr.right - 6, rr.top + 14], enh: [rr.left + rr.width / 2, rr.bottom - 12], boo: [rr.left + 8, rr.top + rr.height / 2] }[st.slot];
@@ -510,7 +511,7 @@ function effectCallout(f, k, calm) {
   if (!helpOn('callouts')) return;
   const el = document.querySelector(`#arena .sc[data-uid="${f.c.uid}"]`);
   if (!el || f.i < 0) return;
-  const [t, txt] = f.c.def.fx[f.i];
+  const [t, txt] = cardLines(f.c.def)[f.i];
   const refs = [...new Set((txt.match(/\{\{(\w+)\}\}/g) || []).map(m => m.slice(2, -2)).filter(e => ELEMENTS.includes(e)))];
   const R = UI.lastRes || {}, cnt = (res, e) => (res && res.els && res.els[e]) || 0;
   const els = refs.map(e => {
@@ -630,7 +631,7 @@ function powerLine(res, cr) {
     }
   }
   const total = setBy ? `<span class="ptot">set to <b>${setBy.set}</b> by ${cn(setBy.name, setBy.id)}</span>` : `<span class="ptot">= <b>${res.power}</b></span>`;
-  const idle = cr ? cr.str.concat(cr.boo).filter(c => !c.faceDown && c.def.fx.length) : [];
+  const idle = cr ? cr.str.concat(cr.boo).filter(c => !c.faceDown && cardLines(c.def).length) : [];
   const idleNote = idle.length ? `<div class="pidle">Not counted: ${idle.map(c => cn(c.def.name, c.def.id)).join(', ')} ${idle.length > 1 ? 'are' : 'is'} placed as ${[...new Set(idle.map(c => cr.str.includes(c) ? 'Strengthen' : 'Boost'))].join('/')}, so ${idle.length > 1 ? 'their' : 'its'} Effects are inactive. Only the Core and Enhance cards' Effects count.</div>` : '';
   const added = res.parts.some(p => p.gains && Object.keys(p.gains).some(k => k !== 'power'));
   const allRow = added ? `<div class="pall"><span>All Elements</span><div class="tallies">${elsTally(res.els)}</div></div>` : '';
@@ -787,7 +788,7 @@ function renderSeats() {
 // and in Power vs Power every card whose Effect changed the total
 // which of a card's Effects is acting, judged by the step the narration is in
 function pickFx(c, l) {
-  const fx = c.def.fx; if (!fx.length) return -1;
+  const fx = cardLines(c.def); if (!fx.length) return -1;
   const step = l ? l.step : 0;
   const want = step === 1 ? /^incoming/ : step === 4 ? /^immediate/ : step === 6 ? /collide/ : step === 7 ? /^(continuous|pong|block)(?!.*collide)/ : /^(play|casting)/;
   let i = fx.findIndex(([t]) => want.test(t));
@@ -803,7 +804,7 @@ function firingSet(g, P, B, pRes, bRes) {
   const sides = [[P && P.cr, 'pong'], [B, 'block']].filter(([cr]) => cr && cr.core);
   const names = new Set((lineText(UI.game, l).match(NAME_RE) || []));
   for (const [cr, role] of sides) for (const c of [cr.core, ...cr.str, ...cr.enh]) {
-    if (!c || c.faceDown || !c.def.fx.length) continue;
+    if (!c || c.faceDown || !cardLines(c.def).length) continue;
     if (names.has(c.def.name)) {
       set.add(c.uid);
       const i = pickFx(c, l); UI.firingFx.set(c.uid, i);
@@ -949,7 +950,7 @@ replayFor: `Build ${esc(g.pname(req.forPlayer ?? req.player))}'s Replacement fro
     el.innerHTML = `<div class="ph"><span class="who">${who}</span><h3>${esc(req.prompt)}</h3></div>
       ${req.purpose === 'playOrder' ? '<p class="muted small">Play Effects may resolve in any order you like. Each one finishes before the next starts.</p>' : ''}
       <div class="row ${req.options.some(o => o.card) ? 'choices' : ''}">${req.options.map((o, i) => o.card
-        ? `<button class="btn choice" data-act="choose" data-i="${i}"><b>${esc(o.label)}</b>${o.card.def.fx.filter(([t]) => t.startsWith('play') || t.startsWith('casting')).map(([, x]) => `<span class="fx">${fxText(x)}</span>`).join('')}</button>`
+        ? `<button class="btn choice" data-act="choose" data-i="${i}"><b>${esc(o.label)}</b>${cardLines(o.card.def).filter(([t]) => t.startsWith('play') || t.startsWith('casting')).map(([, x]) => `<span class="fx">${fxText(x)}</span>`).join('')}</button>`
         : `<button class="btn ${i === 0 ? 'primary' : ''}" data-act="choose" data-i="${i}">${esc(o.label)}</button>`).join('')}</div>`;
   } else if (req.type === 'placement') {
     el.innerHTML = `<div class="ph"><span class="who">${who}</span><h3>Place ${cn(req.card.def.name, req.card.def.id)} as a Modifier</h3><p class="muted small">Strengthen adds its Structure, Enhance adds its Effects, Boost counts for Boost Effects.</p></div>
@@ -989,7 +990,7 @@ export function placeCard(uid, zone) {
 
 // hover (or tap / focus) a card name to see the card
 function popText(d) {
-  const fx = d.fx.map(([t, txt]) => `<div class="fx"><span class="fxk">${esc(FX_LABEL[t] || t)}</span>${fxPlain(txt)}</div>`).join('');
+  const fx = cardLines(d).map(([t, txt]) => `<div class="fx"><span class="fxk">${esc(FX_LABEL[t] || t)}</span>${fxPlain(txt)}</div>`).join('');
   return `<div class="poptext">
     <div class="pt-name">${esc(d.name)}</div>
     <div class="pt-meta">${esc(d.type || '')}${d.training && typeof STD_T1_RARITY !== 'undefined' && UI.game && ['standard', 'rink'].includes(UI.game.opts.deckMode) ? ' · ' + esc(STD_T1_RARITY[d.name] || '') : d.rarity ? ' · ' + esc(d.rarity) : ''}</div>
