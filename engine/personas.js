@@ -1,14 +1,14 @@
 // ----- persona cards (stage 1) ---------------------------------------------
 // A persona sits face up in front of its player for the whole game. Its hooks fire only at that player's choice moments.
 // Tutorial deck stages, simplest first: 1 the practice cards (the practice set) · 2 power Effects · 3 Collide Effects · 4 abilities
-import { CARD_DATA } from '../cards/index.js';
+import { CARD_DATA, EFFECTS } from '../cards/index.js';
 export function tutorialStage(d) {
   if (d.tutorial) return 1;
-  if (!d.fx || !d.fx.length) return 0;   // the Training deck's plain cards (4 icons each) aren't in the tutorial
-  const kinds = d.fx.map(f => f[0]), text = d.fx.map(f => f[1]).join(' ');
-  if (/unblockable/i.test(text)) return 4;
-  if (kinds.some(k => /^(play|immediate|incoming)/.test(k))) return 4;
-  if (kinds.some(k => /collide/.test(k))) return 3;
+  const effs = EFFECTS[d.id] || [];
+  if (!effs.length) return 0;   // the Training deck's plain cards (4 icons each) aren't in the tutorial
+  if (JSON.stringify(effs).includes('nblockable')) return 4;
+  if (effs.some(e => ['PL', 'OP', 'IM', 'IN'].includes(e.w))) return 4;
+  if (effs.some(e => ['CC', 'PC', 'BC'].includes(e.w))) return 3;
   return 2;
 }
 export function tutorialStages() {

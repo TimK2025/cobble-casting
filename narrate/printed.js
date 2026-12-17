@@ -354,8 +354,8 @@ export function cardLines(d) {
 export function spokenLine(markup) {
   return markup
     .replace(/Adds \{\{plus\}\}\s*/g, 'Adds ').replace(/\{\{plus\}\}\s*/g, 'plus ')
-    .replace(/((?:\{\{(\w+)\}\})+)\s*/g, (m, run, k) => {
-      const n = run.match(/\{\{\w+\}\}/g);
+    .replace(/((?:\{\{([\w-]+)\}\})+)\s*/g, (m, run, k) => {
+      const n = run.match(/\{\{[\w-]+\}\}/g);
       return EL_WORD[k] && n.length > 1 && n.every(x => x === `{{${k}}}`) ? `${n.length} ` : '';
     })
     .replace(/(\d)\+(?=[ ,.])/g, '$1 or more').replace(/ \+(\d)/g, ' plus $1').replace(/\s=\s/g, ' to ').replace(/ & /g, ' and ')

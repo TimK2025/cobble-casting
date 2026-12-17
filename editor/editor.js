@@ -166,7 +166,7 @@ function renderLibrary() {
     if (ed.filter === 'mine' ? !(MINE.has(id) || DRAFTS.has(id)) : ed.filter !== 'all' && r.set !== ed.filter) return false;
     if (!s) return true;
     const c = r.card;
-    return (c.id + ' ' + c.name + ' ' + (c.type || '') + ' ' + (c.fx || []).map(f => f[1]).join(' ') + ' ' + (c.comp || []).join(' ')).toLowerCase().includes(s);
+    return (c.id + ' ' + c.name + ' ' + (c.type || '') + ' ' + printed(c).fx.map(f => f[1].replace(/\{\{[\w-]+\}\}/g, '')).join(' ') + ' ' + (c.comp || []).join(' ')).toLowerCase().includes(s);
   });
   q('#libCount').textContent = `${ids.length} card${ids.length === 1 ? '' : 's'}`;
   q('#lib').innerHTML = ids.map(id => {
@@ -198,7 +198,7 @@ function newCard(fromCurrent) {
   if (code) { let n = s.cards.length + 1; const pad = String(s.cards.length).length < 2 ? 2 : String(s.cards.length).length; do id = `${code}-${String(n++).padStart(pad, '0')}`; while (taken(id)); }
   else { let n = 1; do id = `New card ${n++}`; while (taken(id)); }
   stashDraft(); ed.typing.clear();
-  const base = fromCurrent && ed.card ? clone(ed.card) : { name: 'New card', type: (s.cards[0] || {}).type || 'Creature', rarity: 'Common', comp: ['power'], fx: [], effects: [] };
+  const base = fromCurrent && ed.card ? clone(ed.card) : { name: 'New card', type: (s.cards[0] || {}).type || 'Creature', rarity: 'Common', comp: ['power'], effects: [] };
   base.id = id; if (!code && !fromCurrent) base.name = id;
   if (code && !base.release) base.release = code;
   ed.id = id; ed.set = set; ed.card = base; ed.isNew = true; ed.note = fromCurrent ? 'A copy, not saved yet' : 'A new card, not saved yet';
@@ -400,7 +400,7 @@ function showDb() {
 }
 async function save() {
   const c = ed.card; if (!c || !ed.db) return;
-  const body = { set: ed.set, card: clone(printed(c)), savedAt: new Date().toISOString(), from: SETS_SOURCE.commit };
+  const body = { set: ed.set, card: stored(c), savedAt: new Date().toISOString(), from: SETS_SOURCE.commit };
   q('#save').disabled = true;
   try { await ed.db.collection('cards').doc(docId(c.id)).set(body); ed.isNew = false; ed.note = 'Saved'; MINE.set(c.id, body); }
   catch (e) { ed.note = e.code === 'invalid_argument' ? 'You can view My cards but not save to it' : `Not saved (${e.code || e.message})`; }
@@ -421,8 +421,10 @@ function printedRows(c) {
   return printed(c).fx.map(([k, t]) => `<div class="fxrow ro"><span class="fxkind" title="${esc(FX_LABEL[k] || k)}">${fxKind(k)}</span><span class="fxt">${colorEl(fxText(t))}</span></div>`).join('')
     || '<p class="hint">No printed lines: this card has no rules Effects.</p>';
 }
-function printed(c) { return c.effects && c.effects.length ? { ...c, fx: printedLines(c.effects) } : c; }
-const cardLine = c => ' ' + JSON.stringify(printed(c));
+function printed(c) { return { ...c, fx: c.effects && c.effects.length ? printedLines(c.effects) : [] }; }
+// what is saved and exported: the card without printed lines (they are written from its Effects wherever it is shown)
+function stored(c) { const o = clone(c); delete o.fx; return o; }
+const cardLine = c => ' ' + JSON.stringify(stored(c));
 function setFile(code) {
   const s = SET_LIST.find(x => x.code === code);
   const cards = s.cards.map(c => (MINE.get(c.id) || { card: c }).card);

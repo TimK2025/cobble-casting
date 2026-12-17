@@ -28,15 +28,13 @@ function fxPlain(t) {
   return esc(t)
     .replace(/\{\{(\w+)\}\}/g, (m, k) => {
       if (EL_LABEL[k]) return ic(k, 'in');
-      if (k === 'conditionarrow') return '<b class="arr">⇨</b>';
       if (k === 'plus') return '+';
       if (k === 'unblockable') return '<span class="tag tag-u">Unblockable</span> ';
       if (k === 'boosts') return '<span class="tag tag-b">Boosts</span>';
       if (['each'].includes(k)) return 'each <b class="arr">⇨</b>';
-      if (['witharrow', 'ifarrow', 'triggeredarrow', 'withoutarrow'].includes(k)) return '<b class="arr">⇨</b>';
+      if (['witharrow', 'withoutarrow'].includes(k)) return '<b class="arr">⇨</b>';
       if (k === 'strengthened') return '<span class="tag">Strengthen</span> ';
       if (k === 'modifiers') return 'Modifier';
-      if (k === 'opposing') return 'Opposing';
       if (k === 'deck') return 'deck';
       if (k === 'discarddeck') return 'discards';
       if (k === 'held') return 'held card';
@@ -50,7 +48,6 @@ function fxPlain(t) {
       if (k === 'continuous') return '<span class="tag">Always</span>';
       if (k === 'play') return '<span class="tag">Play</span>';
       if (k === 'powerVPower') return '<span class="tag">Power vs Power</span>';
-      if (k === 'collideAdvantage') return '<span class="tag">Collide</span>';
       return '';
     }).replace(/⇨/g, '<b class="arr">⇨</b>');
 }

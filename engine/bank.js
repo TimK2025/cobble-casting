@@ -5,14 +5,13 @@
 import { BANK_CARDS, EFFECTS } from '../cards/index.js';
 import { PERSONAS, PERSONA_IDS } from './personas.js';
 import { DEFS, isBlind, newCreation, visibleCards } from './power.js';
-const BANK_FX0 = {}, BANK_EFF0 = {};
+const BANK_EFF0 = {};
 export let BANK_ON = false;
 export function setBankCards(on) {
   BANK_ON = !!on;
-  for (const [id, [lines, effs]] of Object.entries(BANK_CARDS)) {
-    const d = DEFS[id]; if (!d) continue;
-    if (!(id in BANK_FX0)) { BANK_FX0[id] = d.fx.slice(); BANK_EFF0[id] = (EFFECTS[id] || []).slice(); }
-    d.fx = on ? [...BANK_FX0[id], ...lines] : BANK_FX0[id].slice();
+  for (const [id, effs] of Object.entries(BANK_CARDS)) {
+    if (!DEFS[id]) continue;
+    if (!(id in BANK_EFF0)) BANK_EFF0[id] = (EFFECTS[id] || []).slice();
     EFFECTS[id] = on ? [...BANK_EFF0[id], ...effs] : BANK_EFF0[id].slice();
   }
 }

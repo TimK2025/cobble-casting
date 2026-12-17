@@ -1,11 +1,11 @@
-// Builds dist/printed.html: every card's printed lines today (its `fx` in the sets) beside the lines written from its
-// Effects by narrate/printed.js, so the templates can be tuned against today's wording.
+// Builds dist/printed.html: every card's printed lines, written from its Effects by narrate/printed.js, with the same
+// lines as voice play says them, so the phrasing templates can be read and tuned across the whole card pool.
 // Usage: node build/build-printed.mjs
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { SETS, SETS_SOURCE } from '../cards/index.js';
-import { printedLines } from '../narrate/printed.js';
+import { printedLines, spokenLine } from '../narrate/printed.js';
 import { fxKind, fxText, colorEl, esc, FX_LABEL } from '../web/card-face.js';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -13,26 +13,16 @@ const read = p => readFileSync(join(root, p), 'utf8');
 const inline = css => css.replace(/\{\{asset:([^:}]+):([^}]+)\}\}/g,
   (_, mime, p) => `data:${mime};base64,${readFileSync(join(root, p)).toString('base64')}`);
 
-// the same words, ignoring spacing, the closing full stop and letter case
-const norm = t => t.replace(/\{\{(spacer|nobr)\}\}/g, ' ').replace(/\}\}\s+/g, '}}').replace(/\s+([,.])/g, '$1')
-  .replace(/\s+/g, ' ').replace(/[.\s]+$/, '').trim().toLowerCase();
 const rows = [];
-for (const s of SETS) for (const c of s.cards) {
-  if (!c.effects && !(c.fx || []).length) continue;
-  const today = c.fx || [], gen = printedLines(c.effects || []);
-  const words = JSON.stringify(today.map(l => norm(l[1]))) === JSON.stringify(gen.map(l => norm(l[1])));
-  const kinds = JSON.stringify(today.map(l => FX_LABEL[l[0]] || l[0])) === JSON.stringify(gen.map(l => FX_LABEL[l[0]] || l[0]));
-  const status = !c.effects ? 'noeffects' : words && kinds ? 'same' : words ? 'marker' : 'words';
-  rows.push({ set: s, c, today, gen, status });
-}
-const count = k => rows.filter(r => r.status === k).length;
+for (const s of SETS) for (const c of s.cards) rows.push({ set: s, c, gen: printedLines(c.effects || []) });
+const sets = SETS.filter(s => rows.some(r => r.set === s));
+const count = code => rows.filter(r => r.set.code === code).length;
 const line = ([t, txt]) => `<div class="fx"><span class="fxkind">${fxKind(t)}</span><span class="fxt">${colorEl(fxText(txt))}</span><span class="lt">${esc(FX_LABEL[t] || t)}</span></div>`;
-const LABEL = { same: 'Same', marker: 'Marker differs', words: 'Words differ', noeffects: 'No Effects' };
-const body = rows.map(r => `<tr class="r-${r.status}">
-  <th><b>${esc(r.c.name || r.c.id)}</b><small>${esc(r.set.name)}${r.set.kind === 'overlay' ? ' (Bank games only)' : ''}</small><span class="chip ${r.status}">${LABEL[r.status]}</span>
+const body = rows.map(r => `<tr class="r-${esc(r.set.code)}">
+  <th><b>${esc(r.c.name || r.c.id)}</b><small>${esc(r.set.name)}${r.set.kind === 'overlay' ? ' (Bank games only)' : ''}</small>
     <details><summary>Effects</summary><pre>${esc((r.c.effects || []).map(e => JSON.stringify(e)).join('\n'))}</pre></details></th>
-  <td>${r.today.map(line).join('') || '<i class="none">no printed lines</i>'}</td>
-  <td>${r.gen.map(line).join('') || '<i class="none">no lines</i>'}</td></tr>`).join('\n');
+  <td>${r.gen.map(line).join('') || '<i class="none">no Effects</i>'}</td>
+  <td class="spoken">${r.gen.map(([, t]) => `<p>${esc(spokenLine(t))}</p>`).join('')}</td></tr>`).join('\n');
 
 const css = `
 :root { color-scheme: light; }
@@ -42,6 +32,7 @@ h1 { font-size: 24px; margin: 0 0 6px; }
 header p { margin: 4px 0; max-width: 820px; }
 .filters { position: sticky; top: 0; z-index: 2; background: #f4efe6; padding: 10px 24px; border-bottom: 1px solid #d8cdbb; display: flex; gap: 8px; flex-wrap: wrap; }
 .filters input { font: inherit; font-size: 16px; padding: 5px 12px; border: 1px solid #b9a98f; border-radius: 16px; min-width: 220px; background: #fff; color: #241c22; }
+.filters select { font: inherit; font-size: 15px; padding: 5px 10px; border: 1px solid #b9a98f; border-radius: 16px; background: #fffaf1; color: #241c22; }
 .filters button { font: inherit; border: 1px solid #b9a98f; background: #fffaf1; color: #241c22; border-radius: 16px; padding: 4px 12px; cursor: pointer; }
 .filters button.on { background: #3b2d3a; color: #fff; border-color: #3b2d3a; }
 table { border-collapse: collapse; width: 100%; max-width: 1300px; margin: 0 0 40px; }
@@ -50,7 +41,8 @@ thead th { position: sticky; top: 46px; background: #e9e0d0; font-size: 13px; te
 tbody th { width: 210px; font-weight: normal; }
 tbody th b { display: block; font-size: 16px; }
 tbody th small { display: block; color: #6d5f68; }
-td { width: 42%; background: #fffdf8; }
+td { width: 46%; background: #fffdf8; }
+td.spoken { width: 34%; color: #4a3f47; font-size: 14px; } td.spoken p { margin: 5px 0; }
 .chip { display: inline-block; margin-top: 4px; font-size: 12px; padding: 1px 8px; border-radius: 10px; background: #e5e5e5; }
 .chip.same { background: #dcefd8; } .chip.marker { background: #f6e7bd; } .chip.words { background: #f5d3cc; } .chip.noeffects { background: #dfe3f1; }
 details { margin-top: 6px; font-size: 12px; } pre { white-space: pre-wrap; font-size: 11px; margin: 4px 0 0; color: #4a3f47; }
@@ -70,14 +62,12 @@ details { margin-top: 6px; font-size: 12px; } pre { white-space: pre-wrap; font-
 .none { color: #998; }
 `;
 const script = `
-const bs = [...document.querySelectorAll('.filters button')], q = document.getElementById('q');
-let f = 'all';
-function show() {
-  const t = q.value.trim().toLowerCase();
+const q = document.getElementById('q'), sel = document.getElementById('set');
+function show() { const t = q.value.trim().toLowerCase(), f = sel.value;
   for (const tr of document.querySelectorAll('tbody tr'))
     tr.hidden = (f !== 'all' && !tr.classList.contains('r-' + f)) || (t && !tr.textContent.toLowerCase().includes(t));
 }
-bs.forEach(b => b.onclick = () => { f = b.dataset.f; bs.forEach(x => x.classList.toggle('on', x === b)); show(); });
+sel.addEventListener('change', show);
 q.addEventListener('input', show);`;
 // only the icons this page uses
 const used = new Set([...body.matchAll(/ix-([\w-]+)/g)].map(m => m[1]));
@@ -85,16 +75,16 @@ const iconCss = (read('web/styles/assets.css') + '\n' + read('web/styles/bank.cs
   .filter(r => { const m = r.trim().match(/^\.ix-([\w-]+)\{background-image/); return m && used.has(m[1]); }).map(inline).join('\n');
 const page = `<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Printed lines: today vs written from Effects</title>
-<meta name="claude:search" content="A comparison table for a card game's printed card text. Each row shows a card's Effect lines as printed today beside the lines written automatically from its rules data, with icons, line markers and a status chip. Filter buttons show only cards whose words differ, whose markers differ, or that match.">
+<title>Printed lines: every card, written from Effects</title>
+<meta name="claude:search" content="A catalog of a card game's printed card text: every card's Effect lines as written automatically from its rules data by phrasing templates, with icons and line markers, and the same lines as voice play speaks them. Searchable, with a filter for each card set.">
 <style>${iconCss}</style><style>${css}</style></head>
-<body><header><h1>Printed lines: today vs written from Effects</h1>
-<p>Left: each card's printed lines as they are today. Right: the lines written from its Effects by the phrasing templates (one per verb, quality, condition, trigger and count). Tuning a template changes every card that uses it.</p>
-<p>${rows.length} cards (sets at ${esc(SETS_SOURCE.commit.slice(0, 7))}). <b>${count('same')}</b> the same apart from spacing and full stops, <b>${count('marker')}</b> with the same words but a different line marker, <b>${count('words')}</b> with different words, <b>${count('noeffects')}</b> with printed lines but no Effects.</p></header>
-<div class="filters"><input id="q" type="search" placeholder="Search cards or wording" aria-label="Search cards or wording"><button data-f="all" class="on">All (${rows.length})</button><button data-f="words">Words differ (${count('words')})</button><button data-f="marker">Marker differs (${count('marker')})</button><button data-f="same">Same (${count('same')})</button>${count('noeffects') ? `<button data-f="noeffects">No Effects (${count('noeffects')})</button>` : ''}</div>
-<table><thead><tr><th>Card</th><th>Today</th><th>Written from its Effects</th></tr></thead><tbody>
+<body><header><h1>Printed lines: every card, written from Effects</h1>
+<p>Each card's printed lines are written from its rules Effects by the phrasing templates (one per verb, quality, condition, trigger and count), and the right column is how voice play says them. Tuning a template changes every card that uses it.</p>
+<p>${rows.length} cards (sets at ${esc(SETS_SOURCE.commit.slice(0, 7))}).</p></header>
+<div class="filters"><input id="q" type="search" placeholder="Search cards or wording" aria-label="Search cards or wording"><select id="set" aria-label="Set"><option value="all">All sets (${rows.length})</option>${sets.map(s => `<option value="${esc(s.code)}">${esc(s.name)} (${count(s.code)})</option>`).join('')}</select></div>
+<table><thead><tr><th>Card</th><th>Printed</th><th>Spoken</th></tr></thead><tbody>
 ${body}
 </tbody></table><script>${script}</script></body></html>`;
 mkdirSync(join(root, 'dist'), { recursive: true });
 writeFileSync(join(root, 'dist/printed.html'), page);
-console.log(`dist/printed.html: ${rows.length} cards; same ${count('same')}, marker ${count('marker')}, words ${count('words')}, no Effects ${count('noeffects')}; ${page.length} characters`);
+console.log(`dist/printed.html: ${rows.length} cards; ${page.length} characters`);
